@@ -1,195 +1,94 @@
 #include "fold_constants.h"
+#include "config.h"
 
-bool is_num(const Node* node, double val) {
-    return node != NULL && node->type == NODE_NUM && node->val == val;
-}
+#include <math.h>
 
-bool is_any_num(const Node* node) {
-    return node != NULL && node->type == NODE_NUM;
-}
-
-void replace_node(Node** node_ptr, Node* new_node) {
-    assert(node_ptr);
-    assert(new_node);
-
-    node_dtor(*node_ptr);
-    *node_ptr = new_node;
-}
-
-void keep_only_child(Node** node_ptr, Node* keep_child) {
-    assert(node_ptr);
-    assert(keep_child);
-
-    Node* node = *node_ptr;
-    if (node->left == keep_child) {
-        node->left = NULL;
-    } else if (node->right == keep_child) {
-        node->right = NULL;
-    }
-
-    node_dtor(node);
-    *node_ptr = keep_child;
-}
-
-bool eval_op(int op, double a, double b, double* out) {
-    assert(out);
-
-    switch (op) {
-    case OP_ADD:
-        *out = a + b;
-        return true;
-    case OP_SUB:
-        *out = a - b;
-        return true;
-    case OP_MUL:
-        *out = a * b;
-        return true;
-    case OP_DIV:
-        if (b == 0.0) {
-            return false;
-        }
-        *out = a / b;
-        return true;
-    default:
+static bool to_fixed(double value, int64_t* out) {
+    double scaled = round(value * (double)accuracy);
+    if (!isfinite(scaled) || scaled < INT32_MIN || scaled > INT32_MAX)
         return false;
-    }
-}
 
-bool fold_children(Node* node) {
-    bool changed = false;
-    if (node->left != NULL) {
-        changed |= fold_constants(&node->left);
-    }
-    if (node->right != NULL) {
-        changed |= fold_constants(&node->right);
-    }
-    return changed;
-}
-
-bool fold_mul_assoc(Node* node, Node* l, Node* r) {
-    Node* num_child = NULL;
-    Node* val_child = NULL;
-
-    if (is_any_num(r) && l->type == NODE_OP && l->code == OP_MUL) {
-        num_child = r;
-        val_child = l;
-    } else if (is_any_num(l) && r->type == NODE_OP && r->code == OP_MUL) {
-        num_child = l;
-        val_child = r;
-    }
-
-    if (num_child == NULL) {
-        return false;
-    }
-
-    bool right_is_num = is_any_num(val_child->right);
-    bool left_is_num = is_any_num(val_child->left);
-    if (!right_is_num && !left_is_num) {
-        return false;
-    }
-
-    Node** inner_num = right_is_num ? &val_child->right : &val_child->left;
-    Node** inner_var = right_is_num ? &val_child->left : &val_child->right;
-
-    double res = 0.0;
-    if (!eval_op(node->code, num_child->val, (*inner_num)->val, &res)) {
-        return false;
-    }
-
-    Node* u = *inner_var;
-    *inner_var = NULL;
-
-    node_dtor(val_child);
-    node_dtor(num_child);
-
-    node->left = u;
-    node->right = make_num(res);
+    *out = (int64_t)scaled;
     return true;
 }
 
-bool fold_mul_node(Node** node_ptr, Node* node, Node* l, Node* r) {
-    if (is_num(l, 1) && r != NULL) {
-        keep_only_child(node_ptr, r);
-        return true;
-    }
-    if (is_num(r, 1) && l != NULL) {
-        keep_only_child(node_ptr, l);
-        return true;
-    }
+// Те же операции в тысячных, что и в процессоре.
+bool eval_op(int op, double a, double b, double* out) {
+    int64_t x = 0, y = 0;
+    if (!to_fixed(a, &x) || !to_fixed(b, &y))
+        return false;
 
-    return fold_mul_assoc(node, l, r);
-}
-
-bool fold_op_node(Node** node_ptr, Node* node, bool children_changed) {
-    Node* l = node->left;
-    Node* r = node->right;
-    if (l == NULL || r == NULL) {
-        return children_changed;
-    }
-
-    if (is_any_num(l) && is_any_num(r)) {
-        double res = 0.0;
-        if (eval_op(node->code, l->val, r->val, &res)) {
-            replace_node(node_ptr, make_num(res));
-            return true;
-        }
-    }
-
-    switch (node->code) {
-    case OP_DIV:
-        if (is_num(r, 1)) {
-            keep_only_child(node_ptr, l);
-            return true;
-        }
-        break;
-
+    int64_t result = 0;
+    switch (op) {
     case OP_ADD:
-        if (is_num(l, 0)) {
-            keep_only_child(node_ptr, r);
-            return true;
-        }
-        if (is_num(r, 0)) {
-            keep_only_child(node_ptr, l);
-            return true;
-        }
+        result = x + y;
         break;
-
     case OP_SUB:
-        if (is_num(r, 0)) {
-            keep_only_child(node_ptr, l);
-            return true;
-        }
-        if (is_num(l, 0)) {
-            node_dtor(l);
-            node->code = OP_MUL;
-            node->left = make_num(-1);
-            return true;
-        }
+        result = x - y;
         break;
-
     case OP_MUL:
-        if (fold_mul_node(node_ptr, node, l, r)) {
-            return true;
-        }
+        result = x * y / accuracy;
+        break;
+    case OP_DIV:
+        if (y == 0)
+            return false;
+        result = x * accuracy / y;
         break;
     default:
-        break;
-    }
-
-    return children_changed;
-}
-
-bool fold_constants(Node** node_ptr) {
-    assert(node_ptr);
-
-    Node* node = *node_ptr;
-    if (node == NULL) {
         return false;
     }
 
-    bool changed = fold_children(node);
-    if (node->type != NODE_OP)
+    if (result < INT32_MIN || result > INT32_MAX)
+        return false;
+    *out = (double)result / (double)accuracy;
+    return true;
+}
+
+static bool is_num(const Node* node, int value) {
+    int64_t scaled = 0;
+    return node->type == NODE_NUM && to_fixed(node->val, &scaled) && scaled == value * accuracy;
+}
+
+bool fold_constants(Node** root) {
+    if (!root || !*root)
+        return false;
+
+    Node* node = *root;
+    bool changed = fold_constants(&node->left);
+    changed |= fold_constants(&node->right);
+
+    Node* left = node->left;
+    Node* right = node->right;
+    if (node->type != NODE_OP || !left || !right)
         return changed;
 
-    return fold_op_node(node_ptr, node, changed);
+    int op = node->code;
+    if (op == OP_SUB && is_num(left, 0) && right->type == NODE_NUM) {
+        // Парсер записывает -число как 0 - число. Знак нужен до проверки диапазона.
+        right->val = -right->val;
+        *root = right;
+        node->right = NULL;
+    } else if (left->type == NODE_NUM && right->type == NODE_NUM) {
+        double value = 0;
+        if (!eval_op(op, left->val, right->val, &value))
+            return changed;
+        Node* num = make_num(value);
+        if (!num)
+            return changed;
+        *root = num;
+    } else if ((op == OP_ADD || op == OP_SUB) && is_num(right, 0)) {
+        *root = left;
+        node->left = NULL;
+    } else if ((op == OP_MUL || op == OP_DIV) && is_num(right, 1)) {
+        *root = left;
+        node->left = NULL;
+    } else if ((op == OP_ADD && is_num(left, 0)) || (op == OP_MUL && is_num(left, 1))) {
+        *root = right;
+        node->right = NULL;
+    } else {
+        return changed;
+    }
+
+    node_dtor(node);
+    return true;
 }

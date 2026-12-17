@@ -3,57 +3,20 @@
 
 #include <string.h>
 
-static Node* node_ctor(NodeType type, double val, int code, size_t var_idx, Node* left, Node* right) {
-    Node* node = (Node*)calloc(1, sizeof(*node));
-    if (node == NULL) {
-        return NULL;
-    }
-
-    node->type = type;
-    node->val = val;
-    node->code = code;
-    node->var_idx = var_idx;
-    node->left = left;
-    node->right = right;
-
+Node* make_node(NodeType type) {
+    Node* node = (Node*)calloc(1, sizeof(Node));
+    if (node)
+        node->type = type;
     return node;
 }
 
-Node* make_node(NodeType type) {
-    return node_ctor(type, 0.0, 0, 0, NULL, NULL);
-}
-
 Node* make_num(double val) {
-    return node_ctor(NODE_NUM, val, 0, 0, NULL, NULL);
+    Node* node = make_node(NODE_NUM);
+    if (node)
+        node->val = val;
+    return node;
 }
 
-Node* make_var(size_t var_idx) {
-    return node_ctor(NODE_VAR, 0.0, 0, var_idx, NULL, NULL);
-}
-
-Node* make_op(int op, Node* left, Node* right) {
-    return node_ctor(NODE_OP, 0.0, op, 0, left, right);
-}
-
-Node* copy_node(const Node* node) {
-    if (node == NULL)
-        return NULL;
-    Node* copy = (Node*)malloc(sizeof(*copy));
-    if (copy == NULL)
-        return NULL;
-
-    *copy = *node;
-    copy->left = copy_node(node->left);
-    copy->right = copy_node(node->right);
-    if ((node->left && !copy->left) || (node->right && !copy->right)) {
-        node_dtor(copy);
-        return NULL;
-    }
-    return copy;
-}
-
-// Поворачиваем левое поддерево вверх до узла без левого потомка.
-// Освобождение длинных списков и выражений не расходует стек вызовов.
 void node_dtor(Node* node) {
     while (node) {
         if (node->left) {
@@ -69,34 +32,27 @@ void node_dtor(Node* node) {
     }
 }
 
-static bool tree_add_name(Tree* tree, const char* text, size_t length) {
-    if (length == SIZE_MAX)
-        return false;
+bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length) {
+    for (size_t i = 0; i < tree->name_count; i++) {
+        if (strlen(tree->names[i]) == length && memcmp(tree->names[i], text, length) == 0) {
+            node->var_idx = i;
+            return true;
+        }
+    }
+
     if (tree->name_count == tree->name_capacity) {
-        char** names = (char**)array_grow(tree->names, &tree->name_capacity, sizeof(*names));
-        if (names == NULL)
+        char** names = (char**)array_grow(tree->names, &tree->name_capacity, sizeof(char*));
+        if (!names)
             return false;
         tree->names = names;
     }
 
-    char* copy = (char*)calloc(length + 1, sizeof(*copy));
-    if (copy == NULL)
+    char* name = strndup(text, length);
+    if (!name)
         return false;
-    memcpy(copy, text, length);
-    tree->names[tree->name_count++] = copy;
-    return true;
-}
 
-bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length) {
-    size_t i = 0;
-    while (i < tree->name_count) {
-        if (strlen(tree->names[i]) == length && memcmp(tree->names[i], text, length) == 0)
-            break;
-        i++;
-    }
-    if (i == tree->name_count && !tree_add_name(tree, text, length))
-        return false;
-    node->var_idx = i;
+    node->var_idx = tree->name_count;
+    tree->names[tree->name_count++] = name;
     return true;
 }
 

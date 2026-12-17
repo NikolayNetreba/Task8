@@ -1,6 +1,55 @@
+start_laba koren(d) {
+    ovchose_say x = d
+    ovchose_say y = (x + 1) / 2
 
-func main() {
-    x = scan()
-    x = x + 2
-    print(x)
+    no_slip_while (y < x) {
+        x = y
+        y = (x + d / x) / 2
+    }
+
+    sday_labu x
+}
+
+start_laba main() {
+    ovchose_say a = lovi_signal()
+    ovchose_say b = lovi_signal()
+    ovchose_say c = lovi_signal()
+
+    # Линейное уравнение
+    ded_approve (a == 0) {
+        ded_approve (b == 0) {
+            ded_approve (c == 0) {
+                pokazhi_dedu(-1)
+            } na_dopsu {
+                pokazhi_dedu(0)
+            }
+        } na_dopsu {
+            pokazhi_dedu(1)
+            pokazhi_dedu(-c / b)
+        }
+
+        sday_labu 0
+    }
+
+    # Дискриминант
+    ovchose_say d = b * b - 4 * a * c
+
+    ded_approve (d < 0) {
+        pokazhi_dedu(0)
+        sday_labu 0
+    }
+
+    ded_approve (d == 0) {
+        pokazhi_dedu(1)
+        pokazhi_dedu(-b / (2 * a))
+        sday_labu 0
+    }
+
+    ovchose_say k = koren(d)
+
+    pokazhi_dedu(2)
+    pokazhi_dedu((-b - k) / (2 * a))
+    pokazhi_dedu((-b + k) / (2 * a))
+
+    sday_labu 0
 }

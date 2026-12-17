@@ -8,14 +8,14 @@ typedef struct {
 } Spelling;
 
 static const Spelling KEYWORDS[] = {
-    { TOKEN_LET, "let" },
-    { TOKEN_FUNC, "func" },
-    { TOKEN_WHILE, "while" },
-    { TOKEN_IF, "if" },
-    { TOKEN_ELSE, "else" },
-    { TOKEN_RETURN, "return" },
-    { TOKEN_PRINT, "print" },
-    { TOKEN_SCAN, "scan" }
+    { TOKEN_LET, "ovchose_say" },
+    { TOKEN_FUNC, "start_laba" },
+    { TOKEN_WHILE, "no_slip_while" },
+    { TOKEN_IF, "ded_approve" },
+    { TOKEN_ELSE, "na_dopsu" },
+    { TOKEN_RETURN, "sday_labu" },
+    { TOKEN_PRINT, "pokazhi_dedu" },
+    { TOKEN_SCAN, "lovi_signal" }
 };
 
 static const Spelling SYMBOLS[] = {

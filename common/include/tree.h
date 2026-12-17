@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+enum { MAX_TREE_DEPTH = 12000 };
+
 typedef enum {
     NODE_NUM = 1,
     NODE_OP = 2,
@@ -58,9 +60,6 @@ typedef struct {
 
 Node* make_node(NodeType type);
 Node* make_num(double val);
-Node* make_var(size_t var_idx);
-Node* make_op(int op, Node* left, Node* right);
-Node* copy_node(const Node* node);
 void node_dtor(Node* node);
 
 bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length);

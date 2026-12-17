@@ -1,40 +1,42 @@
 #include "serialization.h"
-#include "array.h"
 
 #include <ctype.h>
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
-const size_t MAX_TREE_DEPTH = 12000;
-
-// В деревьях nss- внутри списка параметров может остаться начало блока.
-static bool valid_code(long code) {
+// У nss- внутри списка параметров может остаться начало блока.
+static bool valid_code(int code) {
     return (code >= OP_ROOT && code <= OP_ASSIGN) || code == OP_OPEN_BODY;
 }
 
-bool is_name(NodeType type) {
+static bool is_name(NodeType type) {
     return type == NODE_VAR || type == NODE_DEF || type == NODE_CALL;
 }
 
-bool write_value(FILE* out, const Tree* tree, const Node* node) {
-    if (is_name(node->type))
-        return node->var_idx < tree->name_count && fputs(tree->names[node->var_idx], out) >= 0;
-    if (node->type == NODE_NUM)
-        return isfinite(node->val) && fprintf(out, "%lf", node->val) > 0;
-    if (node->type == NODE_OP || node->type == NODE_SENT)
-        return valid_code(node->code) && fprintf(out, "%d", node->code) > 0;
-    return false;
-}
-
-// cross/write.cpp открывает скобку дважды, но закрывает только один раз.
-// Тип — один байт со значением 1..6. В файле нет разделителей и конечного LF.
-bool write_node(FILE* out, const Tree* tree, const Node* node, size_t depth) {
+static bool write_node(FILE* out, const Tree* tree, const Node* node, size_t depth) {
     if (!node)
         return fputs("()", out) >= 0;
-    if (depth > MAX_TREE_DEPTH || fprintf(out, "((%c", node->type) < 0)
+    if (depth > MAX_TREE_DEPTH)
         return false;
 
-    return write_value(out, tree, node)
-        && write_node(out, tree, node->left, depth + 1)
+    // Формат nss-: две открывающие скобки, байт типа, значение, дети и одна закрывающая.
+    fprintf(out, "((%c", node->type);
+    if (is_name(node->type)) {
+        if (node->var_idx >= tree->name_count)
+            return false;
+        fputs(tree->names[node->var_idx], out);
+    } else if (node->type == NODE_NUM) {
+        if (!isfinite(node->val))
+            return false;
+        fprintf(out, "%lf", node->val);
+    } else {
+        if ((node->type != NODE_OP && node->type != NODE_SENT) || !valid_code(node->code))
+            return false;
+        fprintf(out, "%d", node->code);
+    }
+
+    return write_node(out, tree, node->left, depth + 1)
         && write_node(out, tree, node->right, depth + 1)
         && fputc(')', out) != EOF;
 }
@@ -43,60 +45,37 @@ bool write_tree(FILE* out, const Tree* tree) {
     return out && tree && write_node(out, tree, tree->root, 0) && !ferror(out);
 }
 
-bool parse_value(Tree* tree, Node* node, const char* text, size_t length) {
-    if (is_name(node->type)) {
-        if (!isalpha((unsigned char)text[0]) && text[0] != '_')
+static bool read_value(FILE* in, Tree* tree, Node* node) {
+    if (node->type == NODE_OP || node->type == NODE_SENT) {
+        if (fscanf(in, "%3d", &node->code) != 1)
             return false;
-        for (size_t i = 1; i < length; i++) {
-            if (!isalnum((unsigned char)text[i]) && text[i] != '_')
-                return false;
-        }
-        return tree_set_name(tree, node, text, length);
+        if (node == tree->root && node->type == NODE_OP && node->code == -1)
+            node->code = OP_ROOT;
+        return valid_code(node->code);
     }
 
-    char* end = NULL;
-    if (node->type == NODE_NUM) {
-        node->val = strtod(text, &end);
-        return end == text + length && isfinite(node->val);
-    }
-
-    long code = strtol(text, &end, 10);
-    // В старых файлах только корень программы имел код -1.
-    if (node == tree->root && node->type == NODE_OP && code == -1)
-        code = OP_ROOT;
-    if (end != text + length || !valid_code(code))
-        return false;
-    node->code = (int)code;
-    return true;
-}
-
-bool read_value(FILE* in, Tree* tree, Node* node) {
+    // %m выделяет память, скобка остаётся в потоке для read_node.
     char* text = NULL;
-    size_t size = 0, capacity = 0;
-    int c = fgetc(in);
-    while (c != '(' && c != ')' && c != EOF && c != '\0') {
-        if (size + 1 >= capacity) {
-            char* next = (char*)array_grow(text, &capacity, sizeof(*text));
-            if (!next) {
-                free(text);
-                return false;
-            }
-            text = next;
-        }
-        text[size++] = (char)c;
-        c = fgetc(in);
-    }
-
     bool ok = false;
-    if (size && c == '(' && ungetc(c, in) != EOF) {
-        text[size] = '\0';
-        ok = parse_value(tree, node, text, size);
+    if (node->type == NODE_NUM) {
+        if (fscanf(in, "%m[-+0-9.eE]", &text) != 1)
+            return false;
+
+        // В glibc %lf принимает даже "1e" или "1e+".
+        char last = text[strlen(text) - 1];
+        char extra = 0;
+        ok = (isdigit((unsigned char)last) || last == '.') && sscanf(text, "%lf%c", &node->val, &extra) == 1 && isfinite(node->val);
+    } else {
+        if (fscanf(in, "%m[A-Za-z0-9_]", &text) != 1)
+            return false;
+        if (!isdigit((unsigned char)text[0]))
+            ok = tree_set_name(tree, node, text, strlen(text));
     }
     free(text);
     return ok;
 }
 
-bool read_node(FILE* in, Tree* tree, Node** out, size_t depth) {
+static bool read_node(FILE* in, Tree* tree, Node** out, size_t depth) {
     if (fgetc(in) != '(')
         return false;
     int marker = fgetc(in);
