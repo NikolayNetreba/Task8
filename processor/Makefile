@@ -1,18 +1,25 @@
-CXX = g++
-CXXFLAGS = -Wshadow -Winit-self -Wredundant-decls -Wcast-align -Wundef -Wfloat-equal -Winline -Wunreachable-code -Wmissing-declarations -Wmissing-include-dirs -Wswitch-enum -Wswitch-default -Weffc++ -Wmain -Wextra -Wall -g -pipe -fexceptions -Wcast-qual -Wconversion -Wctor-dtor-privacy -Wempty-body -Wformat-security -Wformat=2 -Wignored-qualifiers -Wlogical-op -Wno-missing-field-initializers -Wnon-virtual-dtor -Woverloaded-virtual -Wpointer-arith -Wsign-promo -Wstack-usage=8192 -Wstrict-aliasing -Wstrict-null-sentinel -Wtype-limits -Wwrite-strings -Werror=vla -D_DEBUG -D_EJUDGE_CLIENT_SIDE -Iinclude
+CC = gcc
+CPPFLAGS = -Iinclude -I../common/include -D_POSIX_C_SOURCE=200809L
+CFLAGS = -std=c17 -pedantic-errors -Wall -Wextra -Werror=vla -g
+BUILD = .
+OBJ = $(BUILD)/obj
 
-all: assembler spu
+.PHONY: all clear clean
+all: $(BUILD)/assembler $(BUILD)/spu
 
-assembler: obj/assembly.o
-	$(CXX) $(CXXFLAGS) $^ -o assembler
+$(BUILD)/assembler: $(OBJ)/assembly.o
+$(BUILD)/spu: $(OBJ)/spu.o $(OBJ)/stack.o $(OBJ)/commands.o $(OBJ)/functions.o
 
-spu: obj/spu.o obj/stack.o obj/commands.o
-	$(CXX) $(CXXFLAGS) $^ -o spu
+$(BUILD)/assembler $(BUILD)/spu:
+	$(CC) $(LDFLAGS) $^ $(LDLIBS) -lm -o $@
 
-obj/%.o: src/%.cpp
-	mkdir -p obj
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+vpath %.cpp src ../common/src
+$(OBJ)/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CC) -x c $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
-clear:
-	rm -f assembler spu
-	rm -rf obj
+-include $(wildcard $(OBJ)/*.d)
+
+clean clear:
+	rm -f $(BUILD)/assembler $(BUILD)/spu
+	rm -rf $(OBJ)

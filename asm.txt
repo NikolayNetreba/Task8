@@ -1,0 +1,17 @@
+PUSH 0
+POP BX
+CALL :main
+HLT
+
+:main
+IN
+POP [BX+0]
+PUSH [BX+0]
+PUSH 2000
+ADD
+POP [BX+0]
+PUSH [BX+0]
+OUT
+PUSH 0
+POP AX
+RET

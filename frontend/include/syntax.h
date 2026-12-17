@@ -27,7 +27,6 @@ static const Spelling SYMBOLS[] = {
     { TOKEN_SUB, "-" },
     { TOKEN_MUL, "*" },
     { TOKEN_DIV, "/" },
-    { TOKEN_DEG, "^" },
     { TOKEN_LPAREN, "(" },
     { TOKEN_RPAREN, ")" },
     { TOKEN_LBRACE, "{" },

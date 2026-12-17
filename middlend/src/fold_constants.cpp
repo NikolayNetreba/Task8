@@ -1,5 +1,4 @@
 #include "fold_constants.h"
-#include "array.h"
 
 bool is_num(const Node* node, double val) {
     return node != NULL && node->type == NODE_NUM && node->val == val;
@@ -51,130 +50,9 @@ bool eval_op(int op, double a, double b, double* out) {
         }
         *out = a / b;
         return true;
-    case OP_POW:
-        *out = pow(a, b);
-        return true;
     default:
         return false;
     }
-}
-
-bool is_int(double x, double* out_res) {
-    if (!isfinite(x))
-        return false;
-
-    double nearest = round(x);
-    double eps = 1e-12;
-
-    if (fabs(x - nearest) <= eps) {
-        *out_res = nearest + 0.0;
-        return true;
-    }
-
-    return false;
-}
-
-bool eval_func_const(int func_code, double arg, bool has_second_arg, double arg2, double* out) {
-    assert(out);
-
-    double res = 0.0;
-
-    switch (func_code) {
-    case FUNC_SIN:
-        res = sin(arg);
-        break;
-    case FUNC_COS:
-        res = cos(arg);
-        break;
-    case FUNC_TAN:
-        res = tan(arg);
-        break;
-    case FUNC_COT: {
-        double t = tan(arg);
-        if (t == 0.0)
-            return false;
-        res = 1.0 / t;
-        break;
-    }
-    case FUNC_ASIN:
-        if (fabs(arg) > 1.0)
-            return false;
-        res = asin(arg);
-        break;
-    case FUNC_ACOS:
-        if (fabs(arg) > 1.0)
-            return false;
-        res = acos(arg);
-        break;
-    case FUNC_ATAN:
-        res = atan(arg);
-        break;
-    case FUNC_ACOT:
-        res = acos(0.0) - atan(arg);
-        break;
-
-    case FUNC_SH:
-        res = sinh(arg);
-        break;
-    case FUNC_CH:
-        res = cosh(arg);
-        break;
-    case FUNC_TH:
-        res = tanh(arg);
-        break;
-    case FUNC_CTH: {
-        double th = tanh(arg);
-        if (th == 0.0)
-            return false;
-        res = 1.0 / th;
-        break;
-    }
-    case FUNC_ASH:
-        res = asinh(arg);
-        break;
-    case FUNC_ACH:
-        if (arg < 1.0)
-            return false;
-        res = acosh(arg);
-        break;
-    case FUNC_ATH:
-        if (fabs(arg) >= 1.0)
-            return false;
-        res = atanh(arg);
-        break;
-    case FUNC_ACTH:
-        if (fabs(arg) <= 1.0)
-            return false;
-        res = atanh(1.0 / arg);
-        break;
-
-    case FUNC_LN:
-        if (arg <= 0.0)
-            return false;
-        res = log(arg);
-        break;
-    case FUNC_EXP:
-        res = exp(arg);
-        break;
-    case FUNC_SQRT:
-        if (arg < 0.0)
-            return false;
-        res = sqrt(arg);
-        break;
-    case FUNC_LOG:
-        // arg — основание, arg2 — аргумент
-        if (!has_second_arg || arg <= 0.0 || arg == 1.0 || arg2 <= 0.0)
-            return false;
-        res = log(arg2) / log(arg);
-        break;
-
-    default:
-        return false;
-    }
-
-    *out = res;
-
-    return true;
 }
 
 bool fold_children(Node* node) {
@@ -186,22 +64,6 @@ bool fold_children(Node* node) {
         changed |= fold_constants(&node->right);
     }
     return changed;
-}
-
-static bool fold_func_node(Node** node_ptr, int func, const Node* first, const Node* second) {
-    if (!is_any_num(first) || (second && !is_any_num(second)))
-        return false;
-
-    double res = 0.0;
-    if (!eval_func_const(func, first->val, second != NULL, second ? second->val : 0.0, &res)
-        || !is_int(res, &res))
-        return false;
-
-    Node* num = make_num(res);
-    if (!num)
-        return false;
-    replace_node(node_ptr, num);
-    return true;
 }
 
 bool fold_mul_assoc(Node* node, Node* l, Node* r) {
@@ -246,10 +108,6 @@ bool fold_mul_assoc(Node* node, Node* l, Node* r) {
 }
 
 bool fold_mul_node(Node** node_ptr, Node* node, Node* l, Node* r) {
-    if (is_num(l, 0) || is_num(r, 0)) {
-        replace_node(node_ptr, make_num(0));
-        return true;
-    }
     if (is_num(l, 1) && r != NULL) {
         keep_only_child(node_ptr, r);
         return true;
@@ -279,10 +137,6 @@ bool fold_op_node(Node** node_ptr, Node* node, bool children_changed) {
 
     switch (node->code) {
     case OP_DIV:
-        if (is_num(l, 0) && !is_num(r, 0)) {
-            replace_node(node_ptr, make_num(0));
-            return true;
-        }
         if (is_num(r, 1)) {
             keep_only_child(node_ptr, l);
             return true;
@@ -318,16 +172,6 @@ bool fold_op_node(Node** node_ptr, Node* node, bool children_changed) {
             return true;
         }
         break;
-    case OP_POW:
-        if (is_num(r, 0)) {
-            keep_only_child(node_ptr, make_num(1));
-            return true;
-        }
-
-        if (is_num(r, 1)) {
-            keep_only_child(node_ptr, l);
-        }
-
     default:
         break;
     }
@@ -344,25 +188,8 @@ bool fold_constants(Node** node_ptr) {
     }
 
     bool changed = fold_children(node);
-    if (node->type == NODE_CALL && node->code != FUNC_NONE) {
-        const Node* args = node->right;
-        if (!args || (node->code == FUNC_LOG) != (args->right != NULL))
-            return changed;
-        if (args->right && (!args->right->left || args->right->right))
-            return changed;
-
-        const Node* second = args->right ? args->right->left : NULL;
-        return fold_func_node(node_ptr, node->code, args->left, second) || changed;
-    }
-
     if (node->type != NODE_OP)
         return changed;
 
-    for (size_t i = 0; i < ARRAY_SIZE(MATH_OPS); i++) {
-        if (node->code == MATH_OPS[i].op) {
-            const Node* arg = node->code == OP_LN ? node->right : node->left;
-            return fold_func_node(node_ptr, MATH_OPS[i].func, arg, NULL) || changed;
-        }
-    }
     return fold_op_node(node_ptr, node, changed);
 }

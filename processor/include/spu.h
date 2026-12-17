@@ -10,8 +10,6 @@
 #include "assembly.h"
 #include "stack.h"
 
-#define RAM_SIZE 1024
-
 typedef struct {
     stack_t* stk;
     stack_t* call_stack;

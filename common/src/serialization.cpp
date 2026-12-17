@@ -2,33 +2,26 @@
 #include "array.h"
 
 #include <ctype.h>
-#include <float.h>
 #include <math.h>
 
 const size_t MAX_TREE_DEPTH = 12000;
 
-bool is_name(NodeType type) {
-    return type == NODE_VAR || type == NODE_DEF || type == NODE_CALL;
+// В деревьях nss- внутри списка параметров может остаться начало блока.
+static bool valid_code(long code) {
+    return (code >= OP_ROOT && code <= OP_ASSIGN) || code == OP_OPEN_BODY;
 }
 
-bool write_number(FILE* out, double val) {
-    // nss- печатает %lf. Сохраняем больше знаков, если шести недостаточно.
-    char text[DBL_MAX_10_EXP + 16];
-    int length = snprintf(text, sizeof(text), "%f", val);
-    if (length < 0)
-        return false;
-    if ((size_t)length < sizeof(text) && strtod(text, NULL) == val)
-        return fputs(text, out) >= 0;
-    return fprintf(out, "%.*g", DBL_DECIMAL_DIG, val) > 0;
+bool is_name(NodeType type) {
+    return type == NODE_VAR || type == NODE_DEF || type == NODE_CALL;
 }
 
 bool write_value(FILE* out, const Tree* tree, const Node* node) {
     if (is_name(node->type))
         return node->var_idx < tree->name_count && fputs(tree->names[node->var_idx], out) >= 0;
     if (node->type == NODE_NUM)
-        return isfinite(node->val) && write_number(out, node->val);
+        return isfinite(node->val) && fprintf(out, "%lf", node->val) > 0;
     if (node->type == NODE_OP || node->type == NODE_SENT)
-        return node->code >= OP_ROOT && node->code < OP_COUNT && fprintf(out, "%d", node->code) > 0;
+        return valid_code(node->code) && fprintf(out, "%d", node->code) > 0;
     return false;
 }
 
@@ -68,7 +61,10 @@ bool parse_value(Tree* tree, Node* node, const char* text, size_t length) {
     }
 
     long code = strtol(text, &end, 10);
-    if (end != text + length || code < OP_ROOT || code >= OP_COUNT)
+    // В старых файлах только корень программы имел код -1.
+    if (node == tree->root && node->type == NODE_OP && code == -1)
+        code = OP_ROOT;
+    if (end != text + length || !valid_code(code))
         return false;
     node->code = (int)code;
     return true;

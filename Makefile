@@ -1,33 +1,47 @@
 CC = gcc
-CPPFLAGS = -Icommon/include -Ifrontend/include
+CPPFLAGS = -Icommon/include -Ifrontend/include -Ibackend/include -Imiddlend/include -Iprocessor/include
 CFLAGS = -std=c17 -pedantic-errors -Wall -Wextra -Wshadow -Wconversion -Werror=vla -g
-
 BUILD = build
-TARGET = $(BUILD)/frontend
-SRC = $(wildcard common/src/*.cpp frontend/src/*.cpp)
-OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(SRC))
-TEST_OBJ = $(BUILD)/obj/tests/test_tree.o $(BUILD)/obj/middlend/src/fold_constants.o
+INPUT = input.txt
 
-.PHONY: all comp frontend run tokens graph test sanitize clean clear
+COMMON = $(wildcard common/src/*.cpp)
+FRONTEND = $(wildcard frontend/src/*.cpp)
+BACKEND = $(wildcard backend/src/*.cpp middlend/src/*.cpp)
+COMMON_OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(COMMON))
+FRONTEND_OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(FRONTEND))
+BACKEND_OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(BACKEND))
 
-all comp frontend: $(TARGET)
+.PHONY: all comp frontend backend processor run asm execute execute-tree tokens graph test sanitize clean clear
 
-$(TARGET): $(OBJ)
-	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
+all comp: frontend backend
+frontend: $(BUILD)/frontend
+backend: $(BUILD)/backend
+processor:
+	$(MAKE) -C processor BUILD=$(abspath $(BUILD))/processor
+
+$(BUILD)/frontend: $(COMMON_OBJ) $(FRONTEND_OBJ)
+$(BUILD)/backend: $(COMMON_OBJ) $(BACKEND_OBJ)
+
+$(BUILD)/frontend $(BUILD)/backend:
+	$(CC) $(LDFLAGS) $^ $(LDLIBS) -lm -o $@
 
 $(BUILD)/obj/%.o: %.cpp Makefile
 	@mkdir -p $(@D)
 	$(CC) -x c $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(TEST_OBJ): CPPFLAGS += -Imiddlend/include
+-include $(COMMON_OBJ:.o=.d) $(FRONTEND_OBJ:.o=.d) $(BACKEND_OBJ:.o=.d)
 
-$(BUILD)/test_tree: $(filter-out $(BUILD)/obj/frontend/src/main.o,$(OBJ)) $(TEST_OBJ)
-	$(CC) $(LDFLAGS) $^ $(LDLIBS) -lm -o $@
+run: frontend
+	$(BUILD)/frontend "$(INPUT)" tree.txt $(BUILD)/tree.dot > $(BUILD)/tokens.txt
 
--include $(OBJ:.o=.d) $(TEST_OBJ:.o=.d)
+asm: backend
+	$(BUILD)/backend
 
-run: $(TARGET)
-	$(TARGET) input.txt tree.txt $(BUILD)/tree.dot > $(BUILD)/tokens.txt
+execute: run
+execute execute-tree: backend processor
+	$(BUILD)/backend
+	cd $(BUILD) && processor/assembler "$(abspath asm.txt)"
+	$(BUILD)/processor/spu $(BUILD)/byte_code.bin
 
 tokens: run
 	@cat $(BUILD)/tokens.txt

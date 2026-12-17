@@ -42,7 +42,7 @@ static IndexedNode* index_tree(const Node* root, size_t* count) {
 }
 
 static const char* const OP_NAMES[OP_COUNT] = {
-    [OP_ADD] = "+", [OP_SUB] = "-", [OP_MUL] = "*", [OP_DIV] = "/", [OP_GT] = ">", [OP_LT] = "<", [OP_EQ] = "==", [OP_POW] = "^", [OP_ARGS] = "ARGS", [OP_LIST] = "LIST", [OP_MAIN] = "MAIN", [OP_RETURN] = "RETURN", [OP_FOR] = "FOR", [OP_WHILE] = "WHILE", [OP_IF] = "IF", [OP_ELSE] = "ELSE", [OP_LN] = "ln", [OP_SIN] = "sin", [OP_COS] = "cos", [OP_TAN] = "tan", [OP_SCAN] = "SCAN", [OP_PRINT] = "PRINT", [OP_ASSIGN] = "ASSIGN"
+    [OP_ADD] = "+", [OP_SUB] = "-", [OP_MUL] = "*", [OP_DIV] = "/", [OP_GT] = ">", [OP_LT] = "<", [OP_EQ] = "==", [OP_ARGS] = "ARGS", [OP_LIST] = "LIST", [OP_MAIN] = "MAIN", [OP_RETURN] = "RETURN", [OP_FOR] = "FOR", [OP_WHILE] = "WHILE", [OP_IF] = "IF", [OP_ELSE] = "ELSE", [OP_SCAN] = "SCAN", [OP_PRINT] = "PRINT", [OP_ASSIGN] = "ASSIGN"
 };
 
 static void label(FILE* out, const Node* node, const Tree* tree) {

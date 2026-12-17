@@ -1,6 +1,8 @@
 #pragma once
 
 #include "config.h"
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 //======= define | typedef ===================
@@ -80,12 +82,13 @@ void dump_stack(stack_t* a, ErrorStack err, const char* func, const char* file, 
         dump_stack(st, status, __func__, __FILE__, __LINE__); \
     } while (0)
 
-#define DUMP_RETURN(st, status)                                   \
-    do {                                                          \
-        if (status != STACK_OK) {                                 \
-            dump_stack(st, status, __func__, __FILE__, __LINE__); \
-            return status;                                        \
-        }                                                         \
+#define DUMP_RETURN(st, status)                                \
+    do {                                                       \
+        ErrorStack err = (status);                             \
+        if (err != STACK_OK) {                                 \
+            dump_stack(st, err, __func__, __FILE__, __LINE__); \
+            return err;                                        \
+        }                                                      \
     } while (0)
 
 #define STACK_CHECK(st)                                           \

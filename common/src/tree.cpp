@@ -97,16 +97,6 @@ bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length) {
     if (i == tree->name_count && !tree_add_name(tree, text, length))
         return false;
     node->var_idx = i;
-
-    if (node->type == NODE_CALL) {
-        node->code = FUNC_NONE;
-        for (size_t j = 0; j < ARRAY_SIZE(FUNCTIONS); j++) {
-            if (strcmp(tree->names[i], FUNCTIONS[j].name) == 0) {
-                node->code = FUNCTIONS[j].type;
-                break;
-            }
-        }
-    }
     return true;
 }
 

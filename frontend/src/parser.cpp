@@ -16,7 +16,7 @@ typedef struct {
     int priority;
 } BinaryOp;
 
-enum { POW_PRIORITY = 3 };
+enum { UNARY_PRIORITY = 3 };
 
 const BinaryOp BINARY_OPS[] = {
     { TOKEN_ASSIGN, OP_EQ, 0 },
@@ -26,8 +26,7 @@ const BinaryOp BINARY_OPS[] = {
     { TOKEN_ADD, OP_ADD, 1 },
     { TOKEN_SUB, OP_SUB, 1 },
     { TOKEN_MUL, OP_MUL, 2 },
-    { TOKEN_DIV, OP_DIV, 2 },
-    { TOKEN_DEG, OP_POW, POW_PRIORITY }
+    { TOKEN_DIV, OP_DIV, 2 }
 };
 
 bool parse_expression(Parser* ctx, Node** out, int min_priority);
@@ -153,34 +152,8 @@ bool parse_call(Parser* ctx, Node** out, const Token* id) {
     if (!expect(ctx, TOKEN_LPAREN))
         return false;
 
-    for (size_t i = 0; i < ARRAY_SIZE(MATH_OPS); i++) {
-        if (!token_equals(id, FUNCTIONS[MATH_OPS[i].func].name))
-            continue;
-
-        Node* math = add_op(ctx, out, MATH_OPS[i].op, id);
-        if (!math)
-            return false;
-        Node** arg = &math->left;
-        if (math->code == OP_LN) {
-            Node* base = add_node(ctx, &math->left, NODE_NUM, id);
-            if (!base)
-                return false;
-            base->val = 2.718281828459045;
-            arg = &math->right;
-        }
-        return parse_expression(ctx, arg, 0) && expect(ctx, TOKEN_RPAREN);
-    }
-
     Node* call = add_named_node(ctx, out, NODE_CALL, id);
-    if (!call || !parse_arguments(ctx, &call->right, start, false))
-        return false;
-    if (call->code == FUNC_NONE)
-        return true;
-
-    Node* args = call->right;
-    if (call->code == FUNC_LOG)
-        return (args->right && !args->right->right) || fail(ctx, "log ожидает два аргумента");
-    return (args->left && !args->right) || fail(ctx, "ожидался один аргумент");
+    return call && parse_arguments(ctx, &call->right, start, false);
 }
 
 bool parse_primary(Parser* ctx, Node** out) {
@@ -205,13 +178,13 @@ bool parse_primary(Parser* ctx, Node** out) {
         return parse_expression(ctx, out, 0) && expect(ctx, TOKEN_RPAREN);
 
     if (take(ctx, TOKEN_ADD))
-        return parse_expression(ctx, out, POW_PRIORITY);
+        return parse_expression(ctx, out, UNARY_PRIORITY);
     if (take(ctx, TOKEN_SUB)) {
         Node* neg = add_op(ctx, out, OP_SUB, token);
         if (!neg)
             return false;
         return add_node(ctx, &neg->left, NODE_NUM, token)
-            && parse_expression(ctx, &neg->right, POW_PRIORITY);
+            && parse_expression(ctx, &neg->right, UNARY_PRIORITY);
     }
     return fail(ctx, "ожидалось выражение");
 }
@@ -238,8 +211,7 @@ bool parse_expression(Parser* ctx, Node** out, int min_priority) {
         if (!node)
             return false;
 
-        int next = op->priority + (op->code != OP_POW);
-        if (!parse_expression(ctx, &node->right, next))
+        if (!parse_expression(ctx, &node->right, op->priority + 1))
             return false;
     }
     --ctx->depth;

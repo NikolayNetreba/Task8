@@ -11,7 +11,6 @@ typedef enum {
     TOKEN_SUB,
     TOKEN_MUL,
     TOKEN_DIV,
-    TOKEN_DEG,
 
     TOKEN_ASSIGN,
     TOKEN_EQ,
