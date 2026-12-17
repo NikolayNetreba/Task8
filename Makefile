@@ -1,17 +1,44 @@
-CXX = g++
-CXXFLAGS = -fsanitize=address -Wshadow -Winit-self -Wredundant-decls -Wcast-align -Wundef -Wfloat-equal -Winline -Wunreachable-code -Wmissing-declarations -Wmissing-include-dirs -Wswitch-enum -Wswitch-default -Weffc++ -Wmain -Wextra -Wall -g -pipe -fexceptions -Wcast-qual -Wconversion -Wctor-dtor-privacy -Wempty-body -Wformat-security -Wformat=2 -Wignored-qualifiers -Wlogical-op -Wno-missing-field-initializers -Wnon-virtual-dtor -Woverloaded-virtual -Wpointer-arith -Wsign-promo -Wstack-usage=8192 -Wstrict-aliasing -Wstrict-null-sentinel -Wtype-limits -Wwrite-strings -Werror=vla -D_EJUDGE_CLIENT_SIDE -DDEBUG -Iinclude
+CC = gcc
+CPPFLAGS = -Icommon/include -Ifrontend/include
+CFLAGS = -std=c17 -pedantic-errors -Wall -Wextra -Wshadow -Wconversion -Werror=vla -g
 
-all: comp
+BUILD = build
+TARGET = $(BUILD)/frontend
+SRC = $(wildcard common/src/*.cpp frontend/src/*.cpp)
+OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(SRC))
 
-comp: obj/
-	$(CXX) $(CXXFLAGS) $^ -o comp
+.PHONY: all comp frontend run tokens graph test sanitize clean clear
 
-obj/%.o: src/%.cpp
-	mkdir -p obj
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+all comp frontend: $(TARGET)
 
-obj/main.o:
+$(TARGET): $(OBJ)
+	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-clear:
-	rm -f comp
-	rm -rf obj
+$(BUILD)/obj/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CC) -x c $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+
+-include $(OBJ:.o=.d)
+
+run: $(TARGET)
+	$(TARGET) input.txt tree.txt $(BUILD)/tree.dot > $(BUILD)/tokens.txt
+
+tokens: run
+	@cat $(BUILD)/tokens.txt
+
+graph: run
+	dot -Tsvg $(BUILD)/tree.dot -o $(BUILD)/tree.svg
+
+test: $(TARGET)
+	$(TARGET) input.txt $(BUILD)/test.txt $(BUILD)/test.dot > $(BUILD)/test.tokens
+	@grep -q ' PROGRAM ' $(BUILD)/test.txt
+	@grep -q 'digraph Tree' $(BUILD)/test.dot
+	@grep -q 'EOF' $(BUILD)/test.tokens
+
+sanitize:
+	$(MAKE) test BUILD=build/sanitize \
+	    CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" \
+	    LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined -no-pie"
+
+clean clear:
+	rm -rf build

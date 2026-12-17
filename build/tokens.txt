@@ -1,0 +1,74 @@
+1:1	func
+1:6	ID	main
+1:10	(
+1:11	)
+1:13	{
+1:14	NEWLINE
+2:5	let
+2:9	ID	n
+2:11	=
+2:13	NUMBER	1
+2:14	NEWLINE
+3:5	while
+3:11	(
+3:12	ID	n
+3:14	<
+3:16	NUMBER	6
+3:17	)
+3:19	{
+3:20	NEWLINE
+4:9	print
+4:14	(
+4:15	ID	factorial
+4:24	(
+4:25	ID	n
+4:26	)
+4:27	)
+4:28	NEWLINE
+5:9	ID	n
+5:11	=
+5:13	ID	n
+5:15	+
+5:17	NUMBER	1
+5:18	NEWLINE
+6:5	}
+6:6	NEWLINE
+7:5	return
+7:12	NUMBER	0
+7:13	NEWLINE
+8:1	}
+8:2	NEWLINE
+9:1	NEWLINE
+10:1	func
+10:6	ID	factorial
+10:15	(
+10:16	ID	n
+10:17	)
+10:19	{
+10:20	NEWLINE
+11:5	if
+11:8	(
+11:9	ID	n
+11:11	<
+11:13	NUMBER	2
+11:14	)
+11:16	{
+11:17	NEWLINE
+12:9	return
+12:16	NUMBER	1
+12:17	NEWLINE
+13:5	}
+13:6	NEWLINE
+14:5	return
+14:12	ID	n
+14:14	*
+14:16	ID	factorial
+14:25	(
+14:26	ID	n
+14:28	-
+14:30	NUMBER	1
+14:31	)
+14:32	NEWLINE
+15:1	}
+15:2	NEWLINE
+16:1	EOF

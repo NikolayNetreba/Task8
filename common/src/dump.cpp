@@ -1,7 +1,45 @@
 #include "dump.h"
-#include "serialization.h"
+#include "array.h"
 
 #include <stdlib.h>
+
+typedef struct {
+    const Node* node;
+    size_t left;
+    size_t right;
+} IndexedNode;
+
+static IndexedNode* index_tree(const Node* root, size_t* count) {
+    if (root == NULL)
+        return NULL;
+    size_t capacity = 16;
+    IndexedNode* rows = (IndexedNode*)calloc(capacity, sizeof(*rows));
+    if (rows == NULL)
+        return NULL;
+    size_t last = 1;
+    rows[1].node = root;
+    for (size_t i = 1; i <= last; i++) {
+        if (capacity - last <= 2) {
+            IndexedNode* next = (IndexedNode*)array_grow(rows, &capacity, sizeof(*rows));
+            if (next == NULL) {
+                free(rows);
+                return NULL;
+            }
+            rows = next;
+        }
+        const Node* node = rows[i].node;
+        if (node->left) {
+            rows[i].left = ++last;
+            rows[last] = (IndexedNode) { .node = node->left };
+        }
+        if (node->right) {
+            rows[i].right = ++last;
+            rows[last] = (IndexedNode) { .node = node->right };
+        }
+    }
+    *count = last;
+    return rows;
+}
 
 static void label(FILE* out, const Node* node, const Tree* tree) {
     if (node->type == NODE_OP) {
