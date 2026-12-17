@@ -35,10 +35,6 @@ Node* make_op(int op, Node* left, Node* right) {
     return node_ctor(NODE_OP, 0.0, op, 0, left, right);
 }
 
-Node* make_func(int func, Node* left, Node* right) {
-    return node_ctor(NODE_FUNC, 0.0, func, 0, left, right);
-}
-
 Node* copy_node(const Node* node) {
     if (node == NULL)
         return NULL;
@@ -73,7 +69,7 @@ void node_dtor(Node* node) {
     }
 }
 
-bool tree_add_name(Tree* tree, const char* text, size_t length) {
+static bool tree_add_name(Tree* tree, const char* text, size_t length) {
     if (length == SIZE_MAX)
         return false;
     if (tree->name_count == tree->name_capacity) {
@@ -88,6 +84,29 @@ bool tree_add_name(Tree* tree, const char* text, size_t length) {
         return false;
     memcpy(copy, text, length);
     tree->names[tree->name_count++] = copy;
+    return true;
+}
+
+bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length) {
+    size_t i = 0;
+    while (i < tree->name_count) {
+        if (strlen(tree->names[i]) == length && memcmp(tree->names[i], text, length) == 0)
+            break;
+        i++;
+    }
+    if (i == tree->name_count && !tree_add_name(tree, text, length))
+        return false;
+    node->var_idx = i;
+
+    if (node->type == NODE_CALL) {
+        node->code = FUNC_NONE;
+        for (size_t j = 0; j < ARRAY_SIZE(FUNCTIONS); j++) {
+            if (strcmp(tree->names[i], FUNCTIONS[j].name) == 0) {
+                node->code = FUNCTIONS[j].type;
+                break;
+            }
+        }
+    }
     return true;
 }
 

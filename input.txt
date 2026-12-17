@@ -1,15 +1,1 @@
-func main() {
-    let n = 1
-    while (n < 6) {
-        print(factorial(n))
-        n = n + 1
-    }
-    return 0
-}
-
-func factorial(n) {
-    if (n < 2) {
-        return 1
-    }
-    return n * factorial(n - 1)
-}
+let x = 1

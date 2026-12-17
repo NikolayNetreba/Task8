@@ -104,6 +104,7 @@ ErrorsCalc out_value(stack_t* stack) {
 
 elem_t* get_arg_ptr(spu_t* spu, uint8_t opType, bool is_modify) {
     static elem_t arg = 0;
+    arg = 0;
     elem_t temp = 0;
     elem_t* res = NULL;
 

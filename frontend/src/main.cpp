@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static void print_error(const char* path, const char* text, const Diagnostic* error) {
+void print_error(const char* path, const char* text, const Diagnostic* error) {
     fprintf(stderr, "%s:%zu:%zu: %s\n", path, error->line, error->column, error->message);
     const char* start = text;
     for (size_t line = 1; line < error->line; ++line) {
@@ -27,7 +27,7 @@ static void print_error(const char* path, const char* text, const Diagnostic* er
     fputs("^\n", stderr);
 }
 
-static char* read_source(const char* path, size_t* length) {
+char* read_source(const char* path, size_t* length) {
     int fd = open(path, O_RDONLY);
     if (fd < 0)
         return NULL;
@@ -56,8 +56,8 @@ static char* read_source(const char* path, size_t* length) {
     return data;
 }
 
-static bool save(const char* path, const Tree* tree, bool (*write)(FILE*, const Tree*)) {
-    FILE* out = fopen(path, "w");
+bool save(const char* path, const Tree* tree, bool (*write)(FILE*, const Tree*)) {
+    FILE* out = fopen(path, "wb");
     if (!out) {
         perror(path);
         return false;
@@ -72,7 +72,7 @@ static bool save(const char* path, const Tree* tree, bool (*write)(FILE*, const 
     return ok;
 }
 
-static void print_tokens(const TokenArray* tokens) {
+void print_tokens(const TokenArray* tokens) {
     for (size_t i = 0; i < tokens->size; i++) {
         const Token* token = &tokens->data[i];
         printf("%zu:%zu\t%s", token->line, token->column, token_name(token->type));

@@ -1,4 +1,5 @@
 #include "fold_constants.h"
+#include "array.h"
 
 bool is_num(const Node* node, double val) {
     return node != NULL && node->type == NODE_NUM && node->val == val;
@@ -109,7 +110,7 @@ bool eval_func_const(int func_code, double arg, bool has_second_arg, double arg2
         res = atan(arg);
         break;
     case FUNC_ACOT:
-        res = M_PI_2 - atan(arg);
+        res = acos(0.0) - atan(arg);
         break;
 
     case FUNC_SH:
@@ -176,17 +177,6 @@ bool eval_func_const(int func_code, double arg, bool has_second_arg, double arg2
     return true;
 }
 
-bool eval_int_func_const(Node* node, bool has_second_arg, double arg2, double* out) {
-    double res = 0.0;
-    bool is_valid = eval_func_const(node->code, node->left->val, has_second_arg, arg2, &res);
-
-    if (is_int(res, &res) && is_valid) {
-        *out = res;
-        return true;
-    }
-    return false;
-}
-
 bool fold_children(Node* node) {
     bool changed = false;
     if (node->left != NULL) {
@@ -198,25 +188,20 @@ bool fold_children(Node* node) {
     return changed;
 }
 
-bool fold_func_node(Node** node_ptr, Node* node, bool children_changed) {
-    bool l_num = (node->left != NULL && node->left->type == NODE_NUM);
-    bool r_num = (node->right != NULL && node->right->type == NODE_NUM);
+static bool fold_func_node(Node** node_ptr, int func, const Node* first, const Node* second) {
+    if (!is_any_num(first) || (second && !is_any_num(second)))
+        return false;
 
-    if (l_num && node->right == NULL) {
-        double res = 0.0;
-        if (eval_int_func_const(node, false, 0.0, &res)) {
-            replace_node(node_ptr, make_num(res));
-            return true;
-        }
-    } else if (l_num && r_num) {
-        double res = 0.0;
-        if (eval_int_func_const(node, true, node->right->val, &res)) {
-            replace_node(node_ptr, make_num(res));
-            return true;
-        }
-    }
+    double res = 0.0;
+    if (!eval_func_const(func, first->val, second != NULL, second ? second->val : 0.0, &res)
+        || !is_int(res, &res))
+        return false;
 
-    return children_changed;
+    Node* num = make_num(res);
+    if (!num)
+        return false;
+    replace_node(node_ptr, num);
+    return true;
 }
 
 bool fold_mul_assoc(Node* node, Node* l, Node* r) {
@@ -358,18 +343,26 @@ bool fold_constants(Node** node_ptr) {
         return false;
     }
 
-    bool changed = false;
-    if (node->type == NODE_OP || node->type == NODE_FUNC) {
-        changed = fold_children(node);
+    bool changed = fold_children(node);
+    if (node->type == NODE_CALL && node->code != FUNC_NONE) {
+        const Node* args = node->right;
+        if (!args || (node->code == FUNC_LOG) != (args->right != NULL))
+            return changed;
+        if (args->right && (!args->right->left || args->right->right))
+            return changed;
+
+        const Node* second = args->right ? args->right->left : NULL;
+        return fold_func_node(node_ptr, node->code, args->left, second) || changed;
     }
 
-    if (node->type == NODE_FUNC) {
-        return fold_func_node(node_ptr, node, changed);
-    }
+    if (node->type != NODE_OP)
+        return changed;
 
-    if (node->type == NODE_OP) {
-        return fold_op_node(node_ptr, node, changed);
+    for (size_t i = 0; i < ARRAY_SIZE(MATH_OPS); i++) {
+        if (node->code == MATH_OPS[i].op) {
+            const Node* arg = node->code == OP_LN ? node->right : node->left;
+            return fold_func_node(node_ptr, MATH_OPS[i].func, arg, NULL) || changed;
+        }
     }
-
-    return changed;
+    return fold_op_node(node_ptr, node, changed);
 }

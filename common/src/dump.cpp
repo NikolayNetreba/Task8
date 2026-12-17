@@ -41,28 +41,36 @@ static IndexedNode* index_tree(const Node* root, size_t* count) {
     return rows;
 }
 
+static const char* const OP_NAMES[OP_COUNT] = {
+    [OP_ADD] = "+", [OP_SUB] = "-", [OP_MUL] = "*", [OP_DIV] = "/", [OP_GT] = ">", [OP_LT] = "<", [OP_EQ] = "==", [OP_POW] = "^", [OP_ARGS] = "ARGS", [OP_LIST] = "LIST", [OP_MAIN] = "MAIN", [OP_RETURN] = "RETURN", [OP_FOR] = "FOR", [OP_WHILE] = "WHILE", [OP_IF] = "IF", [OP_ELSE] = "ELSE", [OP_LN] = "ln", [OP_SIN] = "sin", [OP_COS] = "cos", [OP_TAN] = "tan", [OP_SCAN] = "SCAN", [OP_PRINT] = "PRINT", [OP_ASSIGN] = "ASSIGN"
+};
+
 static void label(FILE* out, const Node* node, const Tree* tree) {
-    if (node->type == NODE_OP) {
-        fputs(OPERATIONS[node->code].name, out);
-    } else if (node->type == NODE_FUNC) {
-        fputs(FUNCTIONS[node->code].name, out);
+    if (node->type == NODE_OP || node->type == NODE_SENT) {
+        int code = node->code;
+        if (code == OP_ROOT)
+            fputs("ROOT", out);
+        else if (code >= 0 && code < OP_COUNT && OP_NAMES[code])
+            fputs(OP_NAMES[code], out);
+        else
+            fprintf(out, "OP %d", code);
     } else if (node->type == NODE_NUM) {
         fprintf(out, "%g", node->val);
     } else {
-        fputs(NODE_NAMES[node->type], out);
-        if (node->type == NODE_VAR || node->type == NODE_DEF || node->type == NODE_CALL)
-            fprintf(out, " %s #%zu", tree->names[node->var_idx], node->var_idx);
+        const char* tag = node->type == NODE_VAR ? "VAR" : node->type == NODE_CALL ? "CALL"
+                                                                                   : "DEF";
+        fprintf(out, "%s %s", tag, tree->names[node->var_idx]);
     }
 }
 
-static const char* color(NodeType type) {
-    if (type == NODE_NUM)
+static const char* color(const Node* node) {
+    if (node->type == NODE_NUM)
         return "#ccf6cf";
-    if (type == NODE_VAR)
+    if (node->type == NODE_VAR)
         return "#fff8d9";
-    if (type == NODE_LIST)
+    if (node->type == NODE_OP && node->code == OP_LIST)
         return "#f0f3f6";
-    if (type == NODE_DEF || type == NODE_CALL)
+    if (node->type == NODE_DEF || node->type == NODE_CALL)
         return "#e6defb";
     return "#d9efff";
 }
@@ -81,7 +89,7 @@ bool dump_dot(FILE* out, const Tree* tree) {
         const Node* node = rows[i].node;
         fprintf(out, "  n%zu [label=\"", i);
         label(out, node, tree);
-        fprintf(out, "\", fillcolor=\"%s\"];\n", color(node->type));
+        fprintf(out, "\", fillcolor=\"%s\"];\n", color(node));
         if (rows[i].left) {
             fprintf(out, "  n%zu -> n%zu [label=L];\n", i, rows[i].left);
         }

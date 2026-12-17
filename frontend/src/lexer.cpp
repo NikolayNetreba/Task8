@@ -60,7 +60,7 @@ bool is_letter(char c) {
     return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || c == '_';
 }
 
-bool fail(Lexer* lex, size_t pos, const char* message) {
+static bool fail(Lexer* lex, size_t pos, const char* message) {
     return report_error(lex->error, lex->line, pos - lex->line_start + 1, "%s", message);
 }
 

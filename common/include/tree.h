@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 typedef enum {
+    FUNC_NONE = -1,
     FUNC_SIN,
     FUNC_COS,
     FUNC_TAN,
@@ -55,63 +56,61 @@ static const function_t FUNCTIONS[] = {
     { FUNC_SQRT, "sqrt", "\\sqrt" }
 };
 
+// Числовые значения совпадают с header/legend_config.h в nss-.
 typedef enum {
-    OP_ADD,
-    OP_MUL,
-    OP_SUB,
-    OP_DIV,
-    OP_POW,
-    OP_EQ,
-    OP_LT,
-    OP_GT
-} OpType;
-
-typedef struct
-{
-    OpType type;
-    const char* name;
-    int priority;
-} operation_t;
-
-static const operation_t OPERATIONS[] = {
-    { OP_ADD, "+", 1 },
-    { OP_MUL, "*", 2 },
-    { OP_SUB, "-", 1 },
-    { OP_DIV, "/", 2 },
-    { OP_POW, "^", 3 },
-    { OP_EQ, "==", 0 },
-    { OP_LT, "<", 0 },
-    { OP_GT, ">", 0 }
-};
-
-typedef enum {
-    NODE_NUM,
-    NODE_VAR,
-    NODE_OP,
-    NODE_FUNC, // FUNC — встроенная математика
-    NODE_PROGRAM,
-    NODE_LIST,
-    NODE_DEF,
-    NODE_CALL,
-    NODE_LET,
-    NODE_ASSIGN,
-    NODE_IF,
-    NODE_BRANCHES,
-    NODE_WHILE,
-    NODE_RETURN,
-    NODE_PRINT,
-    NODE_SCAN
+    NODE_NUM  = 1,
+    NODE_OP   = 2,
+    NODE_VAR  = 3,
+    NODE_SENT = 4,
+    NODE_DEF  = 5,
+    NODE_CALL = 6
 } NodeType;
 
-static const char* const NODE_NAMES[] = {
-    "NUM", "VAR", "OP", "FUNC", "PROGRAM", "LIST", "DEF", "CALL", "LET", "ASSIGN",
-    "IF", "BRANCHES", "WHILE", "RETURN", "PRINT", "SCAN"
+typedef enum {
+    OP_ROOT   = -1,
+    OP_ADD    = 1,
+    OP_SUB    = 2,
+    OP_MUL    = 3,
+    OP_DIV    = 4,
+    OP_GT     = 5,
+    OP_LT     = 6,
+    OP_EQ     = 7,
+    OP_ARGS   = 12,
+    OP_LIST   = 14,
+    OP_MAIN   = 20,
+    OP_RETURN = 26,
+    OP_FOR    = 27,
+    OP_WHILE  = 28,
+    OP_IF     = 29,
+    OP_ELSE   = 30,
+    OP_PRINT  = 37,
+    OP_SCAN   = 38,
+    OP_ASSIGN = 44,
+    OP_POW    = 72,
+    OP_LN     = 73,
+    OP_SIN    = 74,
+    OP_COS    = 75,
+    OP_TAN    = 76,
+    OP_COUNT  = 78
+} OpType;
+
+// Встроенные функции с отдельной операцией в дереве nss-.
+typedef struct {
+    FuncType func;
+    OpType op;
+} MathOp;
+
+static const MathOp MATH_OPS[] = {
+    { FUNC_SIN, OP_SIN },
+    { FUNC_COS, OP_COS },
+    { FUNC_TAN, OP_TAN },
+    { FUNC_LN,  OP_LN  }
 };
 
 typedef struct Node {
     NodeType type;
     double val;
-    int code; // Индекс в OPERATIONS или FUNCTIONS
+    int code; // Код операции, для NODE_CALL — FuncType или FUNC_NONE.
     size_t var_idx; // Индекс строки в таблице имён для VAR, DEF и CALL
     size_t line;
     size_t column;
@@ -131,9 +130,8 @@ Node* make_node(NodeType type);
 Node* make_num(double val);
 Node* make_var(size_t var_idx);
 Node* make_op(int op, Node* left, Node* right);
-Node* make_func(int func, Node* left, Node* right);
 Node* copy_node(const Node* node);
 void node_dtor(Node* node);
 
-bool tree_add_name(Tree* tree, const char* text, size_t length);
+bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length);
 void tree_dtor(Tree* tree);
