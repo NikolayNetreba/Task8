@@ -44,8 +44,6 @@ typedef struct Node {
     double val;
     int code;
     size_t var_idx;
-    size_t line;
-    size_t column;
 
     struct Node* left;
     struct Node* right;

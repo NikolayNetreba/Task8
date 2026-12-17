@@ -2,30 +2,14 @@
 #include "array.h"
 #include "syntax.h"
 
-#include <float.h>
-#include <stdarg.h>
-#include <stdio.h>
 #include <string.h>
 
 typedef struct {
     const char* source;
     size_t size;
     size_t pos;
-    size_t line;
-    size_t line_start;
     TokenArray tokens;
-    Diagnostic* error;
 } Lexer;
-
-bool report_error(Diagnostic* error, size_t line, size_t column, const char* format, ...) {
-    error->line = line;
-    error->column = column;
-    va_list args;
-    va_start(args, format);
-    vsnprintf(error->message, sizeof(error->message), format, args);
-    va_end(args);
-    return false;
-}
 
 const char* token_name(TokenType type) {
     for (size_t i = 0; i < ARRAY_SIZE(KEYWORDS); i++)
@@ -60,21 +44,16 @@ bool is_letter(char c) {
     return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || c == '_';
 }
 
-static bool fail(Lexer* lex, size_t pos, const char* message) {
-    return report_error(lex->error, lex->line, pos - lex->line_start + 1, "%s", message);
-}
-
 bool add_token(Lexer* lex, TokenType type, size_t start, double value) {
     TokenArray* tokens = &lex->tokens;
     if (tokens->size == tokens->capacity) {
         Token* data = (Token*)array_grow(tokens->data, &tokens->capacity, sizeof(*data));
         if (!data)
-            return fail(lex, start, "allocation error");
+            return false;
         tokens->data = data;
     }
 
-    Token token = { type, lex->source + start, lex->pos - start,
-        lex->line, start - lex->line_start + 1, value };
+    Token token = { type, lex->source + start, lex->pos - start, value };
     if (type == TOKEN_ID) {
         for (size_t i = 0; i < ARRAY_SIZE(KEYWORDS); i++) {
             if (token_equals(&token, KEYWORDS[i].text)) {
@@ -84,15 +63,6 @@ bool add_token(Lexer* lex, TokenType type, size_t start, double value) {
         }
     }
     tokens->data[tokens->size++] = token;
-    return true;
-}
-
-bool newline(Lexer* lex) {
-    size_t start = lex->pos++;
-    if (!add_token(lex, TOKEN_NEWLINE, start, 0))
-        return false;
-    ++lex->line;
-    lex->line_start = lex->pos;
     return true;
 }
 
@@ -109,7 +79,7 @@ bool number(Lexer* lex) {
     if (s[lex->pos] == '.') {
         lex->pos++;
         if (!is_digit(s[lex->pos]))
-            return fail(lex, lex->pos, "a digit was expected");
+            return false;
 
         double ten_deg = 10;
         while (is_digit(s[lex->pos])) {
@@ -121,7 +91,7 @@ bool number(Lexer* lex) {
     }
 
     if (is_letter(s[lex->pos]) || s[lex->pos] == '.')
-        return fail(lex, lex->pos, "incorrect number format");
+        return false;
 
     return add_token(lex, TOKEN_NUMBER, start, val);
 }
@@ -137,9 +107,8 @@ bool symbol(Lexer* lex) {
             type = SYMBOLS[i].type;
         }
     }
-    if (!longest) {
-        return fail(lex, start, "invalid character");
-    }
+    if (!longest)
+        return false;
     lex->pos += longest;
     return add_token(lex, type, start, 0);
 }
@@ -151,7 +120,8 @@ bool scan_tokens(Lexer* lex) {
         if (c == ' ' || c == '\t') {
             ++lex->pos;
         } else if (c == '\n') {
-            if (!newline(lex))
+            size_t start = lex->pos++;
+            if (!add_token(lex, TOKEN_NEWLINE, start, 0))
                 return false;
         } else if (c == '#') {
             while (lex->pos < lex->size && s[lex->pos] != '\n')
@@ -173,8 +143,8 @@ bool scan_tokens(Lexer* lex) {
     return add_token(lex, TOKEN_EOF, lex->pos, 0);
 }
 
-bool tokenize(const char* source, size_t length, TokenArray* out, Diagnostic* error) {
-    Lexer lex = { .source = source, .size = length, .line = 1, .error = error };
+bool tokenize(const char* source, size_t length, TokenArray* out) {
+    Lexer lex = { .source = source, .size = length };
     if (!scan_tokens(&lex)) {
         tokens_dtor(&lex.tokens);
         return false;

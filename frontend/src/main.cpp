@@ -6,26 +6,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-void print_error(const char* path, const char* text, const Diagnostic* error) {
-    fprintf(stderr, "%s:%zu:%zu: %s\n", path, error->line, error->column, error->message);
-    const char* start = text;
-    for (size_t line = 1; line < error->line; ++line) {
-        start += strcspn(start, "\n");
-        if (!*start)
-            return;
-        ++start;
-    }
-    size_t length = strcspn(start, "\n");
-    fwrite(start, 1, length, stderr);
-    fputc('\n', stderr);
-    for (size_t i = 0; i + 1 < error->column && i < length; i++)
-        fputc(start[i] == '\t' ? '\t' : ' ', stderr);
-    fputs("^\n", stderr);
-}
 
 char* read_source(const char* path, size_t* length) {
     int fd = open(path, O_RDONLY);
@@ -72,18 +54,6 @@ bool save(const char* path, const Tree* tree, bool (*write)(FILE*, const Tree*))
     return ok;
 }
 
-void print_tokens(const TokenArray* tokens) {
-    for (size_t i = 0; i < tokens->size; i++) {
-        const Token* token = &tokens->data[i];
-        printf("%zu:%zu\t%s", token->line, token->column, token_name(token->type));
-        if (token->type == TOKEN_NUMBER || token->type == TOKEN_ID) {
-            putchar('\t');
-            fwrite(token->text, 1, token->length, stdout);
-        }
-        putchar('\n');
-    }
-}
-
 int main(int argc, char* argv[]) {
     const char* input = argc > 1 ? argv[1] : "input.txt";
     const char* output = argc > 2 ? argv[2] : "tree.txt";
@@ -98,17 +68,8 @@ int main(int argc, char* argv[]) {
 
     TokenArray tokens = { 0 };
     Tree tree = { 0 };
-    Diagnostic error = { 0 };
-    bool ok = tokenize(source, length, &tokens, &error);
-    if (ok && dot) {
-        print_tokens(&tokens);
-    }
-    if (ok) {
-        ok = parse_program(&tokens, &tree, &error);
-    }
-    if (!ok) {
-        print_error(input, source, &error);
-    }
+    bool ok = tokenize(source, length, &tokens) && parse_program(&tokens, &tree);
+
     tokens_dtor(&tokens);
     free(source);
 

@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// У nss- внутри списка параметров может остаться начало блока.
 static bool valid_code(int code) {
     return (code >= OP_ROOT && code <= OP_ASSIGN) || code == OP_OPEN_BODY;
 }
@@ -20,7 +19,6 @@ static bool write_node(FILE* out, const Tree* tree, const Node* node, size_t dep
     if (depth > MAX_TREE_DEPTH)
         return false;
 
-    // Формат nss-: две открывающие скобки, байт типа, значение, дети и одна закрывающая.
     fprintf(out, "((%c", node->type);
     if (is_name(node->type)) {
         if (node->var_idx >= tree->name_count)
@@ -54,14 +52,12 @@ static bool read_value(FILE* in, Tree* tree, Node* node) {
         return valid_code(node->code);
     }
 
-    // %m выделяет память, скобка остаётся в потоке для read_node.
     char* text = NULL;
     bool ok = false;
     if (node->type == NODE_NUM) {
         if (fscanf(in, "%m[-+0-9.eE]", &text) != 1)
             return false;
 
-        // В glibc %lf принимает даже "1e" или "1e+".
         char last = text[strlen(text) - 1];
         char extra = 0;
         ok = (isdigit((unsigned char)last) || last == '.') && sscanf(text, "%lf%c", &node->val, &extra) == 1 && isfinite(node->val);

@@ -7,7 +7,6 @@ typedef struct {
     size_t pos;
     size_t parens;
     size_t depth;
-    Diagnostic* error;
 } Parser;
 
 typedef struct {
@@ -40,11 +39,6 @@ bool at(const Parser* ctx, TokenType type) {
     return current(ctx)->type == type;
 }
 
-static bool fail(Parser* ctx, const char* message) {
-    const Token* token = current(ctx);
-    return report_error(ctx->error, token->line, token->column, "%s", message);
-}
-
 void newlines(Parser* ctx) {
     while (at(ctx, TOKEN_NEWLINE)) {
         ++ctx->pos;
@@ -73,58 +67,45 @@ bool take(Parser* ctx, TokenType type) {
     return true;
 }
 
-bool expect(Parser* ctx, TokenType type) {
-    if (take(ctx, type))
-        return true;
-    const Token* token = current(ctx);
-    return report_error(ctx->error, token->line, token->column, "ожидалось '%s'", token_name(type));
-}
-
 bool end_statement(Parser* ctx) {
     if (!at(ctx, TOKEN_NEWLINE) && !at(ctx, TOKEN_RBRACE) && !at(ctx, TOKEN_EOF))
-        return fail(ctx, "после инструкции нужен перевод строки");
+        return false;
     newlines(ctx);
     return true;
 }
 
-Node* add_node(Parser* ctx, Node** out, NodeType type, const Token* token) {
+Node* add_node(Node** out, NodeType type) {
     Node* node = make_node(type);
-    if (!node) {
-        fail(ctx, "не хватает памяти");
+    if (!node)
         return NULL;
-    }
-    node->line = token->line;
-    node->column = token->column;
     node->left = *out;
     *out = node;
     return node;
 }
 
-Node* add_op(Parser* ctx, Node** out, OpType code, const Token* token) {
-    Node* node = add_node(ctx, out, NODE_OP, token);
+Node* add_op(Node** out, OpType code) {
+    Node* node = add_node(out, NODE_OP);
     if (node)
         node->code = code;
     return node;
 }
 
 Node* add_named_node(Parser* ctx, Node** out, NodeType type, const Token* id) {
-    Node* node = add_node(ctx, out, type, id);
+    Node* node = add_node(out, type);
     if (!node)
         return NULL;
-    if (!tree_set_name(ctx->tree, node, id->text, id->length)) {
-        fail(ctx, "не хватает памяти");
+    if (!tree_set_name(ctx->tree, node, id->text, id->length))
         return NULL;
-    }
     return node;
 }
 
 bool parse_identifier(Parser* ctx, Node** out, NodeType type) {
     const Token* id = current(ctx);
-    return expect(ctx, TOKEN_ID) && add_named_node(ctx, out, type, id);
+    return take(ctx, TOKEN_ID) && add_named_node(ctx, out, type, id);
 }
 
-bool parse_arguments(Parser* ctx, Node** out, const Token* start, bool parameters) {
-    Node* link = add_op(ctx, out, OP_ARGS, start);
+bool parse_arguments(Parser* ctx, Node** out, bool parameters) {
+    Node* link = add_op(out, OP_ARGS);
     if (!link)
         return false;
     if (take(ctx, TOKEN_RPAREN))
@@ -140,26 +121,25 @@ bool parse_arguments(Parser* ctx, Node** out, const Token* start, bool parameter
         }
 
         if (!take(ctx, TOKEN_COMMA))
-            return expect(ctx, TOKEN_RPAREN);
-        link = add_op(ctx, &link->right, OP_LIST, current(ctx));
+            return take(ctx, TOKEN_RPAREN);
+        link = add_op(&link->right, OP_LIST);
         if (!link)
             return false;
     }
 }
 
 bool parse_call(Parser* ctx, Node** out, const Token* id) {
-    const Token* start = current(ctx);
-    if (!expect(ctx, TOKEN_LPAREN))
+    if (!take(ctx, TOKEN_LPAREN))
         return false;
 
     Node* call = add_named_node(ctx, out, NODE_CALL, id);
-    return call && parse_arguments(ctx, &call->right, start, false);
+    return call && parse_arguments(ctx, &call->right, false);
 }
 
 bool parse_primary(Parser* ctx, Node** out) {
     const Token* token = current(ctx);
     if (take(ctx, TOKEN_NUMBER)) {
-        Node* num = add_node(ctx, out, NODE_NUM, token);
+        Node* num = add_node(out, NODE_NUM);
         if (!num)
             return false;
         num->val = token->value;
@@ -171,22 +151,22 @@ bool parse_primary(Parser* ctx, Node** out) {
         return add_named_node(ctx, out, NODE_VAR, token) != NULL;
     }
     if (take(ctx, TOKEN_SCAN)) {
-        return expect(ctx, TOKEN_LPAREN) && expect(ctx, TOKEN_RPAREN)
-            && add_op(ctx, out, OP_SCAN, token);
+        return take(ctx, TOKEN_LPAREN) && take(ctx, TOKEN_RPAREN)
+            && add_op(out, OP_SCAN);
     }
     if (take(ctx, TOKEN_LPAREN))
-        return parse_expression(ctx, out, 0) && expect(ctx, TOKEN_RPAREN);
+        return parse_expression(ctx, out, 0) && take(ctx, TOKEN_RPAREN);
 
     if (take(ctx, TOKEN_ADD))
         return parse_expression(ctx, out, UNARY_PRIORITY);
     if (take(ctx, TOKEN_SUB)) {
-        Node* neg = add_op(ctx, out, OP_SUB, token);
+        Node* neg = add_op(out, OP_SUB);
         if (!neg)
             return false;
-        return add_node(ctx, &neg->left, NODE_NUM, token)
+        return add_node(&neg->left, NODE_NUM)
             && parse_expression(ctx, &neg->right, UNARY_PRIORITY);
     }
-    return fail(ctx, "ожидалось выражение");
+    return false;
 }
 
 const BinaryOp* binary_op(TokenType type) {
@@ -198,16 +178,17 @@ const BinaryOp* binary_op(TokenType type) {
 
 bool parse_expression(Parser* ctx, Node** out, int min_priority) {
     if (++ctx->depth > 256)
-        return fail(ctx, "слишком глубокая вложенность");
+        return false;
     if (!parse_primary(ctx, out))
         return false;
     bool compared = false;
     const BinaryOp* op = NULL;
     while ((op = binary_op(current(ctx)->type)) && op->priority >= min_priority) {
         if (op->priority == 0 && compared)
-            return fail(ctx, "цепочка сравнений требует скобок");
+            return false;
         compared = op->priority == 0;
-        Node* node = add_op(ctx, out, op->code, advance(ctx));
+        advance(ctx);
+        Node* node = add_op(out, op->code);
         if (!node)
             return false;
 
@@ -219,26 +200,26 @@ bool parse_expression(Parser* ctx, Node** out, int min_priority) {
 }
 
 bool parse_declaration(Parser* ctx, Node** out) {
-    const Token* start = advance(ctx);
-    Node* def = add_op(ctx, out, OP_ASSIGN, start);
+    advance(ctx);
+    Node* def = add_op(out, OP_ASSIGN);
     if (!def || !parse_identifier(ctx, &def->left, NODE_VAR))
         return false;
     if (take(ctx, TOKEN_ASSIGN))
         return parse_expression(ctx, &def->right, 0);
-    return add_node(ctx, &def->right, NODE_NUM, start) != NULL;
+    return add_node(&def->right, NODE_NUM) != NULL;
 }
 
 bool parse_block(Parser* ctx, Node** tail) {
     if (++ctx->depth > 256)
-        return fail(ctx, "слишком глубокая вложенность");
+        return false;
     newlines(ctx);
-    if (!expect(ctx, TOKEN_LBRACE))
+    if (!take(ctx, TOKEN_LBRACE))
         return false;
     newlines(ctx);
     while (!at(ctx, TOKEN_RBRACE)) {
         if (at(ctx, TOKEN_EOF))
-            return fail(ctx, "незакрытый блок, ожидалось '}'");
-        Node* link = add_op(ctx, tail, OP_LIST, current(ctx));
+            return false;
+        Node* link = add_op(tail, OP_LIST);
         if (!link || !parse_statement(ctx, &link->left) || !end_statement(ctx))
             return false;
         tail = &link->right;
@@ -251,17 +232,17 @@ bool parse_block(Parser* ctx, Node** tail) {
 bool parse_control(Parser* ctx, Node** out) {
     const Token* start = advance(ctx);
     OpType op = start->type == TOKEN_WHILE ? OP_WHILE : OP_IF;
-    Node* node = add_op(ctx, out, op, start);
-    if (!node || !expect(ctx, TOKEN_LPAREN) || !parse_expression(ctx, &node->left, 0)
-        || !expect(ctx, TOKEN_RPAREN) || !parse_block(ctx, &node->right))
+    Node* node = add_op(out, op);
+    if (!node || !take(ctx, TOKEN_LPAREN) || !parse_expression(ctx, &node->left, 0)
+        || !take(ctx, TOKEN_RPAREN) || !parse_block(ctx, &node->right))
         return false;
     if (op == OP_WHILE)
         return true;
 
     size_t after_block = ctx->pos;
     newlines(ctx);
-    if (at(ctx, TOKEN_ELSE)) {
-        Node* branches = add_op(ctx, &node->right, OP_ELSE, advance(ctx));
+    if (take(ctx, TOKEN_ELSE)) {
+        Node* branches = add_op(&node->right, OP_ELSE);
         return branches && parse_block(ctx, &branches->right);
     }
     ctx->pos = after_block;
@@ -275,59 +256,58 @@ bool parse_statement(Parser* ctx, Node** out) {
     if (at(ctx, TOKEN_IF) || at(ctx, TOKEN_WHILE))
         return parse_control(ctx, out);
     if (take(ctx, TOKEN_PRINT)) {
-        Node* node = add_op(ctx, out, OP_PRINT, start);
-        return node && expect(ctx, TOKEN_LPAREN) && parse_expression(ctx, &node->left, 0)
-            && expect(ctx, TOKEN_RPAREN);
+        Node* node = add_op(out, OP_PRINT);
+        return node && take(ctx, TOKEN_LPAREN) && parse_expression(ctx, &node->left, 0)
+            && take(ctx, TOKEN_RPAREN);
     }
     if (take(ctx, TOKEN_RETURN)) {
-        Node* node = add_op(ctx, out, OP_RETURN, start);
+        Node* node = add_op(out, OP_RETURN);
         if (!node)
             return false;
         if (at(ctx, TOKEN_NEWLINE) || at(ctx, TOKEN_RBRACE) || at(ctx, TOKEN_EOF))
-            return add_node(ctx, &node->left, NODE_NUM, start) != NULL;
+            return add_node(&node->left, NODE_NUM) != NULL;
         return parse_expression(ctx, &node->left, 0);
     }
     if (take(ctx, TOKEN_ID)) {
         if (at(ctx, TOKEN_LPAREN))
             return parse_call(ctx, out, start);
-        Node* node = add_op(ctx, out, OP_ASSIGN, start);
-        return node && expect(ctx, TOKEN_ASSIGN) && add_named_node(ctx, &node->left, NODE_VAR, start)
+        Node* node = add_op(out, OP_ASSIGN);
+        return node && take(ctx, TOKEN_ASSIGN) && add_named_node(ctx, &node->left, NODE_VAR, start)
             && parse_expression(ctx, &node->right, 0);
     }
-    return fail(ctx, "ожидалась инструкция");
+    return false;
 }
 
 bool parse_function(Parser* ctx, Node** out) {
     advance(ctx);
     const Token* id = current(ctx);
-    if (!expect(ctx, TOKEN_ID))
+    if (!take(ctx, TOKEN_ID))
         return false;
 
-    const Token* start = current(ctx);
-    if (!expect(ctx, TOKEN_LPAREN))
+    if (!take(ctx, TOKEN_LPAREN))
         return false;
     if (token_equals(id, "main") && take(ctx, TOKEN_RPAREN)) {
-        Node* main_func = add_op(ctx, out, OP_MAIN, id);
+        Node* main_func = add_op(out, OP_MAIN);
         return main_func && parse_block(ctx, &main_func->left);
     }
 
     Node* def = add_named_node(ctx, out, NODE_DEF, id);
-    if (!def || !parse_arguments(ctx, &def->left, start, true))
+    if (!def || !parse_arguments(ctx, &def->left, true))
         return false;
-    Node* body = add_op(ctx, &def->right, OP_LIST, current(ctx));
+    Node* body = add_op(&def->right, OP_LIST);
     return body && parse_block(ctx, &body->left);
 }
 
 bool parse_globals(Parser* ctx, Node** root) {
     newlines(ctx);
-    Node* link = add_op(ctx, root, OP_ROOT, current(ctx));
+    Node* link = add_op(root, OP_ROOT);
     if (!link)
         return false;
 
     Node* main_link = NULL;
     while (!at(ctx, TOKEN_EOF)) {
         if (link->left) {
-            link = add_op(ctx, &link->right, OP_LIST, current(ctx));
+            link = add_op(&link->right, OP_LIST);
             if (!link)
                 return false;
         }
@@ -338,7 +318,7 @@ bool parse_globals(Parser* ctx, Node** root) {
             if (!parse_declaration(ctx, &link->left))
                 return false;
         } else {
-            return fail(ctx, "на верхнем уровне ожидается объявление функции или переменной");
+            return false;
         }
         if (!end_statement(ctx))
             return false;
@@ -354,12 +334,12 @@ bool parse_globals(Parser* ctx, Node** root) {
     return true;
 }
 
-bool parse_program(const TokenArray* tokens, Tree* out, Diagnostic* error) {
+bool parse_program(const TokenArray* tokens, Tree* out) {
     if (!tokens->size || tokens->data[tokens->size - 1].type != TOKEN_EOF)
-        return report_error(error, 1, 1, "отсутствует TOKEN_EOF");
+        return false;
 
     Tree tree = { 0 };
-    Parser parser = { .tokens = tokens->data, .tree = &tree, .error = error };
+    Parser parser = { .tokens = tokens->data, .tree = &tree };
     if (!parse_globals(&parser, &tree.root)) {
         tree_dtor(&tree);
         return false;

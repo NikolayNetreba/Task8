@@ -5,15 +5,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-static bool write_expression(Backend* ctx, const Node* node);
-static bool write_block(Backend* ctx, const Node* list);
+bool write_expression(Backend* ctx, const Node* node);
+bool write_block(Backend* ctx, const Node* list);
 
-static bool is_op(const Node* node, int code) {
+bool is_op(const Node* node, int code) {
     return node && node->type == NODE_OP && node->code == code;
 }
 
-// Ноль в таблице означает, что ячейка ещё не выделена.
-static bool write_var(Backend* ctx, const Node* var, const char* command) {
+bool write_var(Backend* ctx, const Node* var, const char* command) {
     if (!var || var->type != NODE_VAR)
         return false;
 
@@ -29,19 +28,18 @@ static bool write_var(Backend* ctx, const Node* var, const char* command) {
     return true;
 }
 
-// В дереве nss- за последним аргументом иногда остаётся закрывающая скобка.
-static const Node* next_arg(const Node* arg) {
+const Node* next_arg(const Node* arg) {
     return is_op(arg->right, OP_LIST) ? arg->right : NULL;
 }
 
-static size_t arg_count(const Node* args) {
+size_t arg_count(const Node* args) {
     size_t count = 0;
     for (const Node* arg = args; arg && arg->left; arg = next_arg(arg))
         count++;
     return count;
 }
 
-static bool write_call(Backend* ctx, const Node* node) {
+bool write_call(Backend* ctx, const Node* node) {
     size_t id = node->var_idx;
     const char* name = ctx->tree->names[id];
     size_t count = arg_count(node->right);
@@ -75,11 +73,11 @@ static bool write_call(Backend* ctx, const Node* node) {
     return true;
 }
 
-static bool is_comparison(const Node* node) {
+bool is_comparison(const Node* node) {
     return is_op(node, OP_LT) || is_op(node, OP_GT) || is_op(node, OP_EQ);
 }
 
-static bool jump_if_false(Backend* ctx, const Node* condition, size_t label) {
+bool jump_if_false(Backend* ctx, const Node* condition, size_t label) {
     if (!is_comparison(condition)) {
         if (!write_expression(ctx, condition))
             return false;
@@ -99,8 +97,7 @@ static bool jump_if_false(Backend* ctx, const Node* condition, size_t label) {
     return true;
 }
 
-// Каждое выражение оставляет на стеке одно значение.
-static bool write_expression(Backend* ctx, const Node* node) {
+bool write_expression(Backend* ctx, const Node* node) {
     if (!node)
         return false;
 
@@ -156,7 +153,7 @@ static bool write_expression(Backend* ctx, const Node* node) {
     return true;
 }
 
-static bool write_if(Backend* ctx, const Node* node) {
+bool write_if(Backend* ctx, const Node* node) {
     size_t label = ctx->label_count++;
     const Node* body = node->right;
     if (!jump_if_false(ctx, node->left, label))
@@ -177,7 +174,7 @@ static bool write_if(Backend* ctx, const Node* node) {
     return true;
 }
 
-static bool write_while(Backend* ctx, const Node* node) {
+bool write_while(Backend* ctx, const Node* node) {
     size_t label = ctx->label_count++;
     fprintf(ctx->out, ":while%zu\n", label);
     if (!jump_if_false(ctx, node->left, label))
@@ -188,8 +185,7 @@ static bool write_while(Backend* ctx, const Node* node) {
     return true;
 }
 
-// У Тимофея FOR выполняет тело заданное число раз.
-static bool write_for(Backend* ctx, const Node* node) {
+bool write_for(Backend* ctx, const Node* node) {
     size_t label = ctx->label_count++;
     if (!write_expression(ctx, node->left))
         return false;
@@ -206,7 +202,7 @@ static bool write_for(Backend* ctx, const Node* node) {
     return true;
 }
 
-static bool write_statement(Backend* ctx, const Node* node) {
+bool write_statement(Backend* ctx, const Node* node) {
     if (!node)
         return false;
     if (node->type == NODE_OP) {
@@ -236,14 +232,13 @@ static bool write_statement(Backend* ctx, const Node* node) {
         }
     }
 
-    // Вызов отдельной строкой. Результат не нужен.
     if (!write_expression(ctx, node))
         return false;
     fprintf(ctx->out, "POP CX\n");
     return true;
 }
 
-static bool write_block(Backend* ctx, const Node* list) {
+bool write_block(Backend* ctx, const Node* list) {
     for (; list; list = list->right) {
         if (!is_op(list, OP_LIST) || !write_statement(ctx, list->left))
             return false;
@@ -251,8 +246,7 @@ static bool write_block(Backend* ctx, const Node* list) {
     return true;
 }
 
-// Размер кадра нужен уже при первом вызове функции, даже внутри цикла.
-static void collect_vars(Backend* ctx, const Node* node) {
+void collect_vars(Backend* ctx, const Node* node) {
     if (!node || node->type != NODE_OP)
         return;
     if (node->code == OP_ASSIGN || node->code == OP_SCAN) {
@@ -267,7 +261,7 @@ static void collect_vars(Backend* ctx, const Node* node) {
     collect_vars(ctx, node->right);
 }
 
-static bool write_function(Backend* ctx, const Node* def) {
+bool write_function(Backend* ctx, const Node* def) {
     memset(ctx->offsets, 0, ctx->tree->name_count * sizeof(size_t));
     ctx->var_count = 0;
     const Node* body = def->left;
@@ -282,7 +276,6 @@ static bool write_function(Backend* ctx, const Node* def) {
                 return false;
             ctx->offsets[arg->left->var_idx] = ++ctx->var_count;
         }
-        // Последний аргумент лежит на вершине стека.
         for (size_t i = ctx->var_count; i > 0; i--)
             fprintf(ctx->out, "POP [BX+%zu]\n", i - 1);
     } else {
@@ -303,7 +296,7 @@ static bool write_function(Backend* ctx, const Node* def) {
     return true;
 }
 
-static bool write_program(Backend* ctx) {
+bool write_program(Backend* ctx) {
     const Node* root = ctx->tree->root;
     const Node* main_func = NULL;
     if (!is_op(root, OP_ROOT))

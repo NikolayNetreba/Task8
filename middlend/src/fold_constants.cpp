@@ -12,7 +12,6 @@ static bool to_fixed(double value, int64_t* out) {
     return true;
 }
 
-// Те же операции в тысячных, что и в процессоре.
 bool eval_op(int op, double a, double b, double* out) {
     int64_t x = 0, y = 0;
     if (!to_fixed(a, &x) || !to_fixed(b, &y))
@@ -64,7 +63,7 @@ bool fold_constants(Node** root) {
 
     int op = node->code;
     if (op == OP_SUB && is_num(left, 0) && right->type == NODE_NUM) {
-        // Парсер записывает -число как 0 - число. Знак нужен до проверки диапазона.
+
         right->val = -right->val;
         *root = right;
         node->right = NULL;

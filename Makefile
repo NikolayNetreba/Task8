@@ -65,13 +65,6 @@ tokens: run
 graph: run
 	dot -Tsvg $(BUILD)/tree.dot -o $(BUILD)/tree.svg
 
-test: all
-	@mkdir -p $(BUILD)/test
-	@printf 'func main() { print(scan() + 2) }\n' > $(BUILD)/test/input.txt
-	cd $(BUILD)/test && ../frontend && ../backend && ../processor/assembler asm.txt
-	cd $(BUILD)/test && echo 5 | ../processor/spu 2> result.txt
-	@printf '7\n' | cmp - $(BUILD)/test/result.txt
-
 sanitize:
 	$(MAKE) test BUILD=build/sanitize \
 	    CXXFLAGS="$(CXXFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" \

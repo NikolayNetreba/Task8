@@ -41,9 +41,6 @@ typedef struct {
     TokenType type;
     const char* text;
     size_t length;
-
-    size_t line;
-    size_t column;
     double value;
 } Token;
 
@@ -53,14 +50,7 @@ typedef struct {
     size_t capacity;
 } TokenArray;
 
-typedef struct {
-    size_t line;
-    size_t column;
-    char message[256];
-} Diagnostic;
-
-bool tokenize(const char* source, size_t length, TokenArray* out, Diagnostic* error);
+bool tokenize(const char* source, size_t length, TokenArray* out);
 void tokens_dtor(TokenArray* tokens);
 const char* token_name(TokenType type);
 bool token_equals(const Token* token, const char* word);
-bool report_error(Diagnostic* error, size_t line, size_t column, const char* format, ...);
