@@ -1,5 +1,7 @@
 #pragma once
 
+#include "lexer.h"
 #include "tree.h"
 
-Node* get_g(const char* str, VarTable* var_table);
+// При успехе дерево владеет всеми именами и узлами. Освобождается tree_dtor().
+bool parse_program(const TokenArray* tokens, Tree* out, Diagnostic* error);

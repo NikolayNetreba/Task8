@@ -1,12 +1,13 @@
 #include "tree.h"
-#include <assert.h>
-#include <stdio.h>
-#include <stdlib.h>
+#include "array.h"
+
 #include <string.h>
 
-Node* node_ctor(NodeType type, double val, int code, int var_idx, Node* left, Node* right) {
+static Node* node_ctor(NodeType type, double val, int code, size_t var_idx, Node* left, Node* right) {
     Node* node = (Node*)calloc(1, sizeof(*node));
-    assert(node);
+    if (node == NULL) {
+        return NULL;
+    }
 
     node->type = type;
     node->val = val;
@@ -18,52 +19,8 @@ Node* node_ctor(NodeType type, double val, int code, int var_idx, Node* left, No
     return node;
 }
 
-Node* copy_node(Node* node) {
-    if (node == NULL) {
-        return NULL;
-    }
-
-    return node_ctor(
-        node->type,
-        node->val,
-        node->code,
-        node->var_idx,
-        copy_node(node->left),
-        copy_node(node->right));
-}
-
-VarTable* var_table_init(size_t size) {
-    VarTable* table = (VarTable*)calloc(1, sizeof(*table));
-    if (!table) {
-        return NULL;
-    }
-    table->names = (const char**)calloc(size, sizeof(*table->names));
-    table->size = 0;
-    table->capacity = size;
-
-    return table;
-}
-
-void var_table_dtor(VarTable* table) {
-    if (table == NULL) {
-        return;
-    }
-
-    for (size_t i = 0; i < table->size; i++) {
-        free((void*)table->names[i]);
-    }
-    free(table->names);
-    free(table);
-}
-
-void node_dtorDEF(Node* node, const char* a) {
-    if (node == NULL)
-        return;
-
-    // fprintf(stderr, "%s\n", a);
-    node_dtorDEF(node->left, "");
-    node_dtorDEF(node->right, "");
-    free(node);
+Node* make_node(NodeType type) {
+    return node_ctor(type, 0.0, 0, 0, NULL, NULL);
 }
 
 Node* make_num(double val) {
@@ -82,34 +39,64 @@ Node* make_func(int func, Node* left, Node* right) {
     return node_ctor(NODE_FUNC, 0.0, func, 0, left, right);
 }
 
-void table_expand(VarTable* table) {
-    assert(table);
+Node* copy_node(const Node* node) {
+    if (node == NULL)
+        return NULL;
+    Node* copy = (Node*)malloc(sizeof(*copy));
+    if (copy == NULL)
+        return NULL;
 
-    size_t new_cap = table->capacity * 2 + 1;
-    const char** new_names = (const char**)realloc(table->names, new_cap * sizeof(*new_names));
-    assert(new_names != NULL);
-    table->capacity = new_cap;
-    table->names = new_names;
+    *copy = *node;
+    copy->left = copy_node(node->left);
+    copy->right = copy_node(node->right);
+    if ((node->left && !copy->left) || (node->right && !copy->right)) {
+        node_dtor(copy);
+        return NULL;
+    }
+    return copy;
 }
 
-size_t vartable_get_or_add(VarTable* table, const char* name, size_t size) {
-    assert(table);
-    assert(name);
+// Поворачиваем левое поддерево вверх до узла без левого потомка.
+// Освобождение длинных списков и выражений не расходует стек вызовов.
+void node_dtor(Node* node) {
+    while (node) {
+        if (node->left) {
+            Node* left = node->left;
+            node->left = left->right;
+            left->right = node;
+            node = left;
+        } else {
+            Node* next = node->right;
+            free(node);
+            node = next;
+        }
+    }
+}
 
-    for (int i = 0; i < table->size; i++) {
-        if (strcmp(table->names[i], name) == 0)
-            return i;
+bool tree_add_name(Tree* tree, const char* text, size_t length) {
+    if (length == SIZE_MAX)
+        return false;
+    if (tree->name_count == tree->name_capacity) {
+        char** names = (char**)array_grow(tree->names, &tree->name_capacity, sizeof(*names));
+        if (names == NULL)
+            return false;
+        tree->names = names;
     }
 
-    if (table->size >= table->capacity) {
-        table_expand(table);
-    }
+    char* copy = (char*)calloc(length + 1, sizeof(*copy));
+    if (copy == NULL)
+        return false;
+    memcpy(copy, text, length);
+    tree->names[tree->name_count++] = copy;
+    return true;
+}
 
-    char* copy = (char*)calloc(size + 1, sizeof(*copy));
-    assert(copy);
-    memcpy(copy, name, size);
-
-    table->names[table->size] = copy;
-
-    return table->size++;
+void tree_dtor(Tree* tree) {
+    if (tree == NULL)
+        return;
+    node_dtor(tree->root);
+    for (size_t i = 0; i < tree->name_count; i++)
+        free(tree->names[i]);
+    free(tree->names);
+    *tree = (Tree) { 0 };
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 
 typedef enum {
@@ -59,7 +60,10 @@ typedef enum {
     OP_MUL,
     OP_SUB,
     OP_DIV,
-    OP_POW
+    OP_POW,
+    OP_EQ,
+    OP_LT,
+    OP_GT
 } OpType;
 
 typedef struct
@@ -74,46 +78,62 @@ static const operation_t OPERATIONS[] = {
     { OP_MUL, "*", 2 },
     { OP_SUB, "-", 1 },
     { OP_DIV, "/", 2 },
-    { OP_POW, "^", 3 }
+    { OP_POW, "^", 3 },
+    { OP_EQ, "==", 0 },
+    { OP_LT, "<", 0 },
+    { OP_GT, ">", 0 }
 };
 
 typedef enum {
     NODE_NUM,
     NODE_VAR,
     NODE_OP,
-    NODE_FUNC
+    NODE_FUNC, // FUNC — встроенная математика
+    NODE_PROGRAM,
+    NODE_LIST,
+    NODE_DEF,
+    NODE_CALL,
+    NODE_LET,
+    NODE_ASSIGN,
+    NODE_IF,
+    NODE_BRANCHES,
+    NODE_WHILE,
+    NODE_RETURN,
+    NODE_PRINT,
+    NODE_SCAN
 } NodeType;
+
+static const char* const NODE_NAMES[] = {
+    "NUM", "VAR", "OP", "FUNC", "PROGRAM", "LIST", "DEF", "CALL", "LET", "ASSIGN",
+    "IF", "BRANCHES", "WHILE", "RETURN", "PRINT", "SCAN"
+};
 
 typedef struct Node {
     NodeType type;
     double val;
-    int code;
-    int var_idx;
+    int code; // Индекс в OPERATIONS или FUNCTIONS
+    size_t var_idx; // Индекс строки в таблице имён для VAR, DEF и CALL
+    size_t line;
+    size_t column;
 
     struct Node* left;
     struct Node* right;
 } Node;
 
 typedef struct {
-    const char** names;
-    size_t size;
-    size_t capacity;
-} VarTable;
+    Node* root;
+    char** names;
+    size_t name_count;
+    size_t name_capacity;
+} Tree;
 
+Node* make_node(NodeType type);
 Node* make_num(double val);
 Node* make_var(size_t var_idx);
 Node* make_op(int op, Node* left, Node* right);
 Node* make_func(int func, Node* left, Node* right);
+Node* copy_node(const Node* node);
+void node_dtor(Node* node);
 
-size_t vartable_get_or_add(VarTable* table, const char* name, size_t size);
-VarTable* var_table_init(size_t size);
-void var_table_dtor(VarTable* table);
-
-Node* copy_node(Node* node);
-#define node_dtor(node)                   \
-    do {                                  \
-        node_dtorDEF(node, __FUNCTION__); \
-        (node) = NULL;                    \
-    } while (0)
-
-void node_dtorDEF(Node* node, const char* a);
+bool tree_add_name(Tree* tree, const char* text, size_t length);
+void tree_dtor(Tree* tree);
