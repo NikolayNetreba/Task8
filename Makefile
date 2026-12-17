@@ -1,35 +1,51 @@
-CC = gcc
+CXX = g++
+CXXFLAGS = -std=gnu++20 -Wshadow -Winit-self -Wredundant-decls -Wcast-align -Wundef \
+           -Wfloat-equal -Winline -Wunreachable-code -Wmissing-declarations \
+           -Wmissing-include-dirs -Wswitch-enum -Wswitch-default -Weffc++ -Wmain \
+           -Wextra -Wall -g -pipe -fexceptions -Wcast-qual -Wconversion \
+           -Wctor-dtor-privacy -Wempty-body -Wformat-security -Wformat=2 \
+           -Wignored-qualifiers -Wlogical-op -Wno-missing-field-initializers \
+           -Wnon-virtual-dtor -Woverloaded-virtual -Wpointer-arith -Wsign-promo \
+           -Wstack-usage=8192 -Wstrict-aliasing -Wstrict-null-sentinel -Wtype-limits \
+           -Wwrite-strings -Werror=vla -D_DEBUG -D_EJUDGE_CLIENT_SIDE
 CPPFLAGS = -Icommon/include -Ifrontend/include -Ibackend/include -Imiddlend/include -Iprocessor/include
-CFLAGS = -std=c17 -pedantic-errors -Wall -Wextra -Wshadow -Wconversion -Werror=vla -g
+
 BUILD = build
 INPUT = input.txt
+OBJ = $(BUILD)/obj
+CPU = $(BUILD)/processor
 
-COMMON = $(wildcard common/src/*.cpp)
-FRONTEND = $(wildcard frontend/src/*.cpp)
-BACKEND = $(wildcard backend/src/*.cpp middlend/src/*.cpp)
-COMMON_OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(COMMON))
-FRONTEND_OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(FRONTEND))
-BACKEND_OBJ = $(patsubst %.cpp,$(BUILD)/obj/%.o,$(BACKEND))
+COMMON = $(patsubst %.cpp,$(OBJ)/%.o,$(wildcard common/src/*.cpp))
+FRONTEND = $(patsubst %.cpp,$(OBJ)/%.o,$(wildcard frontend/src/*.cpp))
+BACKEND = $(patsubst %.cpp,$(OBJ)/%.o,$(wildcard backend/src/*.cpp middlend/src/*.cpp))
+ASSEMBLER = $(OBJ)/processor/src/assembly.o
+SPU = $(OBJ)/processor/src/spu.o $(OBJ)/processor/src/commands.o $(OBJ)/processor/src/stack.o
+OBJECTS = $(COMMON) $(FRONTEND) $(BACKEND) $(ASSEMBLER) $(SPU)
 
-.PHONY: all comp frontend backend processor run asm execute execute-tree tokens graph test sanitize clean clear
+.PHONY: all comp frontend backend processor assembler spu run asm execute execute-tree tokens graph test sanitize clean clear
 
-all comp: frontend backend
+all: comp processor
+comp: frontend backend
 frontend: $(BUILD)/frontend
 backend: $(BUILD)/backend
-processor:
-	$(MAKE) -C processor BUILD=$(abspath $(BUILD))/processor
+processor: assembler spu
+assembler: $(CPU)/assembler
+spu: $(CPU)/spu
 
-$(BUILD)/frontend: $(COMMON_OBJ) $(FRONTEND_OBJ)
-$(BUILD)/backend: $(COMMON_OBJ) $(BACKEND_OBJ)
+$(BUILD)/frontend: $(COMMON) $(FRONTEND)
+$(BUILD)/backend: $(COMMON) $(BACKEND)
+$(CPU)/assembler: $(ASSEMBLER)
+$(CPU)/spu: $(SPU)
 
-$(BUILD)/frontend $(BUILD)/backend:
-	$(CC) $(LDFLAGS) $^ $(LDLIBS) -lm -o $@
-
-$(BUILD)/obj/%.o: %.cpp Makefile
+$(BUILD)/frontend $(BUILD)/backend $(CPU)/assembler $(CPU)/spu:
 	@mkdir -p $(@D)
-	$(CC) -x c $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
--include $(COMMON_OBJ:.o=.d) $(FRONTEND_OBJ:.o=.d) $(BACKEND_OBJ:.o=.d)
+$(OBJ)/%.o: %.cpp Makefile
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+-include $(OBJECTS:.o=.d)
 
 run: frontend
 	$(BUILD)/frontend "$(INPUT)" tree.txt $(BUILD)/tree.dot > $(BUILD)/tokens.txt
@@ -41,7 +57,7 @@ execute: run
 execute execute-tree: backend processor
 	$(BUILD)/backend
 	cd $(BUILD) && processor/assembler "$(abspath asm.txt)"
-	$(BUILD)/processor/spu $(BUILD)/byte_code.bin
+	$(CPU)/spu $(BUILD)/byte_code.bin
 
 tokens: run
 	@cat $(BUILD)/tokens.txt
@@ -49,9 +65,16 @@ tokens: run
 graph: run
 	dot -Tsvg $(BUILD)/tree.dot -o $(BUILD)/tree.svg
 
+test: all
+	@mkdir -p $(BUILD)/test
+	@printf 'func main() { print(scan() + 2) }\n' > $(BUILD)/test/input.txt
+	cd $(BUILD)/test && ../frontend && ../backend && ../processor/assembler asm.txt
+	cd $(BUILD)/test && echo 5 | ../processor/spu 2> result.txt
+	@printf '7\n' | cmp - $(BUILD)/test/result.txt
+
 sanitize:
 	$(MAKE) test BUILD=build/sanitize \
-	    CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" \
+	    CXXFLAGS="$(CXXFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie" \
 	    LDFLAGS="$(LDFLAGS) -fsanitize=address,undefined -no-pie"
 
 clean clear:

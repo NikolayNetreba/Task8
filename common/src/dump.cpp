@@ -41,17 +41,57 @@ static IndexedNode* index_tree(const Node* root, size_t* count) {
     return rows;
 }
 
-static const char* const OP_NAMES[OP_COUNT] = {
-    [OP_ADD] = "+", [OP_SUB] = "-", [OP_MUL] = "*", [OP_DIV] = "/", [OP_GT] = ">", [OP_LT] = "<", [OP_EQ] = "==", [OP_ARGS] = "ARGS", [OP_LIST] = "LIST", [OP_MAIN] = "MAIN", [OP_RETURN] = "RETURN", [OP_FOR] = "FOR", [OP_WHILE] = "WHILE", [OP_IF] = "IF", [OP_ELSE] = "ELSE", [OP_SCAN] = "SCAN", [OP_PRINT] = "PRINT", [OP_ASSIGN] = "ASSIGN"
-};
+static const char* op_name(int code) {
+    switch (code) {
+    case OP_ROOT:
+        return "ROOT";
+    case OP_ADD:
+        return "+";
+    case OP_SUB:
+        return "-";
+    case OP_MUL:
+        return "*";
+    case OP_DIV:
+        return "/";
+    case OP_GT:
+        return ">";
+    case OP_LT:
+        return "<";
+    case OP_EQ:
+        return "==";
+    case OP_ARGS:
+        return "ARGS";
+    case OP_LIST:
+        return "LIST";
+    case OP_MAIN:
+        return "MAIN";
+    case OP_RETURN:
+        return "RETURN";
+    case OP_FOR:
+        return "FOR";
+    case OP_WHILE:
+        return "WHILE";
+    case OP_IF:
+        return "IF";
+    case OP_ELSE:
+        return "ELSE";
+    case OP_SCAN:
+        return "SCAN";
+    case OP_PRINT:
+        return "PRINT";
+    case OP_ASSIGN:
+        return "ASSIGN";
+    default:
+        return NULL;
+    }
+}
 
 static void label(FILE* out, const Node* node, const Tree* tree) {
     if (node->type == NODE_OP || node->type == NODE_SENT) {
         int code = node->code;
-        if (code == OP_ROOT)
-            fputs("ROOT", out);
-        else if (code >= 0 && code < OP_COUNT && OP_NAMES[code])
-            fputs(OP_NAMES[code], out);
+        const char* name = op_name(code);
+        if (name)
+            fputs(name, out);
         else
             fprintf(out, "OP %d", code);
     } else if (node->type == NODE_NUM) {

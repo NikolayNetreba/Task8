@@ -1,0 +1,397 @@
+
+Command = PUSH, Type = DEC_ARG
+=== BYTECODE DUMP (cIp: 0x0000 / 0) ===
+ -> [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+  *[  0] - 0, [0x0000] 
+--- CALL STACK ---
+--------------------------------------------------
+
+Command = POP, Type = REG_ARG
+=== BYTECODE DUMP (cIp: 0x0005 / 5) ===
+    [0x0000] PUSH   (0x21) arg = 0
+ -> [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+--- CALL STACK ---
+--------------------------------------------------
+
+Command = CALL, Type = DEC_ARG
+=== BYTECODE DUMP (cIp: 0x000A / 10) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+ -> [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = IN, Type = NO_ARG
+=== BYTECODE DUMP (cIp: 0x0010 / 16) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+ -> [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+  *[  0] - 2, [0x07D0] 
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = POP, Type = RAM_REG_DEC_ARG
+=== BYTECODE DUMP (cIp: 0x0011 / 17) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+ -> [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = PUSH, Type = RAM_REG_DEC_ARG
+=== BYTECODE DUMP (cIp: 0x001A / 26) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+ -> [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+  *[  0] - 2, [0x07D0] 
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = PUSH, Type = DEC_ARG
+=== BYTECODE DUMP (cIp: 0x0023 / 35) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+ -> [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+  *[  0] - 2, [0x07D0] 
+  *[  1] - 2, [0x07D0] 
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = ADD, Type = NO_ARG
+=== BYTECODE DUMP (cIp: 0x0028 / 40) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+ -> [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+  *[  0] - 4, [0x0FA0] 
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = POP, Type = RAM_REG_DEC_ARG
+=== BYTECODE DUMP (cIp: 0x0029 / 41) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+ -> [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = PUSH, Type = RAM_REG_DEC_ARG
+=== BYTECODE DUMP (cIp: 0x0032 / 50) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+ -> [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+  *[  0] - 4, [0x0FA0] 
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = OUT, Type = NO_ARG
+=== BYTECODE DUMP (cIp: 0x003B / 59) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+ -> [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = PUSH, Type = DEC_ARG
+=== BYTECODE DUMP (cIp: 0x003C / 60) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+ -> [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+  *[  0] - 0, [0x0000] 
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = POP, Type = REG_ARG
+=== BYTECODE DUMP (cIp: 0x0041 / 65) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+ -> [0x0041] POP    (0x42) arg = AX
+    [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+--- CALL STACK ---
+  *[  0] - 0.015, [0x000F] 
+--------------------------------------------------
+
+Command = RET, Type = NO_ARG
+=== BYTECODE DUMP (cIp: 0x0046 / 70) ===
+    [0x0000] PUSH   (0x21) arg = 0
+    [0x0005] POP    (0x42) arg = BX
+    [0x000A] CALL   (0x33) arg = [0x0010]
+    [0x000F] HLT    (0x04)
+    [0x0010] IN     (0x12)
+    [0x0011] POP    (0xE2) arg = [ BX + 0 ]
+    [0x001A] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x0023] PUSH   (0x21) arg = 2000
+    [0x0028] ADD    (0x05)
+    [0x0029] POP    (0xE2) arg = [ BX + 0 ]
+    [0x0032] PUSH   (0xE1) arg = [ BX + 0 ]
+    [0x003B] OUT    (0x03)
+    [0x003C] PUSH   (0x21) arg = 0
+    [0x0041] POP    (0x42) arg = AX
+ -> [0x0046] RET    (0x14)
+============================================
+AX = 0
+BX = 0
+CX = 0
+JF = 0
+
+--- STACK ---
+--- CALL STACK ---
+--------------------------------------------------
