@@ -250,6 +250,7 @@ bool write_block(Backend* ctx, Node* list) {
         if (!is_op(list, OP_LIST) || !write_statement(ctx, list->left))
             return false;
     }
+
     return true;
 }
 
@@ -276,11 +277,11 @@ bool write_function(Backend* ctx, Node* def) {
     if (def->type == NODE_DEF) {
         if (!is_op(def->right, OP_LIST))
             return false;
+
         body = def->right->left;
         fprintf(ctx->out, "\n:func%zu # %s\n", def->var_idx, ctx->tree->names[def->var_idx]);
+
         for (Node* arg = def->left; arg && arg->left; arg = next_arg(arg)) {
-            if (arg->left->type != NODE_VAR || ctx->offsets[arg->left->var_idx])
-                return false;
             ctx->offsets[arg->left->var_idx] = ++ctx->var_count;
         }
         for (size_t i = ctx->var_count; i > 0; i--)
@@ -290,16 +291,15 @@ bool write_function(Backend* ctx, Node* def) {
     }
 
     collect_vars(ctx, body);
-    if (ctx->var_count > RAM_SIZE) {
-        fprintf(stderr, "Недостаточно оперативной памяти\n");
-        return false;
-    }
+
     if (!write_block(ctx, body))
         return false;
+
     while (body && body->right)
         body = body->right;
     if (!body || !is_op(body->left, OP_RETURN))
         fprintf(ctx->out, "PUSH 0\nPOP AX\nRET\n");
+
     return true;
 }
 
@@ -319,13 +319,11 @@ bool write_program(Backend* ctx) {
                 fprintf(stderr, "Повторное определение функции %s\n", ctx->tree->names[node->var_idx]);
                 return false;
             }
-        } else if (is_op(node, OP_MAIN)) {
+        }
+        if (is_op(node, OP_MAIN)) {
             if (main_func)
                 return false;
             main_func = node;
-        } else {
-            fprintf(stderr, "На верхнем уровне разрешены только функции\n");
-            return false;
         }
     }
 

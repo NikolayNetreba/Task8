@@ -1,0 +1,20 @@
+start_laba fibonacci(one_payalnic) {
+    ded_approve (one_payalnic < 2) {
+        sday_labu one_payalnic
+    }
+
+    ovchose_say two_payalnic = fibonacci(one_payalnic - 1)
+    ovchose_say three_payalnic = fibonacci(one_payalnic - 2)
+
+    sday_labu two_payalnic + three_payalnic
+}
+
+start_laba main() {
+    ovchose_say oscilograf
+
+    lovi_signal(oscilograf)
+
+    pokazhi_dedu(fibonacci(oscilograf))
+
+    sday_labu 0
+}

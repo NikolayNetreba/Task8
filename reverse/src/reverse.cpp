@@ -18,7 +18,7 @@ typedef struct {
     int priority;
 } operation_t;
 
-static const operation_t OPERATIONS[] = {
+const operation_t OPERATIONS[] = {
     { TOKEN_EOF, 0 }, // OP_ROOT
     { TOKEN_ADD, 1 },
     { TOKEN_SUB, 1 },
@@ -29,18 +29,18 @@ static const operation_t OPERATIONS[] = {
     { TOKEN_EQ, 0 }
 };
 
-static bool print_node(FILE* out, const Node* node, const Node* parent, Variable* table);
-static bool print_statement(FILE* out, const Node* node, Variable* table, int level);
+bool print_node(FILE* out, const Node* node, const Node* parent, Variable* table);
+bool print_statement(FILE* out, const Node* node, Variable* table, int level);
 
-static bool is_op(const Node* node, int code) {
+bool is_op(const Node* node, int code) {
     return node && node->type == NODE_OP && node->code == code;
 }
 
-static bool is_unary_minus(const Node* node) {
+bool is_unary_minus(const Node* node) {
     return is_op(node, OP_SUB) && node->left->type == NODE_NUM && fpclassify(node->left->val) == FP_ZERO;
 }
 
-static bool need_brackets(const Node* node, const Node* parent) {
+bool need_brackets(const Node* node, const Node* parent) {
     if (!parent)
         return false;
     if (is_unary_minus(parent))
@@ -55,7 +55,7 @@ static bool need_brackets(const Node* node, const Node* parent) {
     return parent->right == node || parent_priority == 0;
 }
 
-static void print_num(FILE* out, double value) {
+void print_num(FILE* out, double value) {
     char number[DBL_MAX_10_EXP + 16] = { 0 };
     int len = snprintf(number, sizeof(number), "%f", value);
     while (number[len - 1] == '0')
@@ -66,7 +66,7 @@ static void print_num(FILE* out, double value) {
     fprintf(out, "%s", number);
 }
 
-static bool print_args(FILE* out, const Node* args, Variable* table, bool parameters) {
+bool print_args(FILE* out, const Node* args, Variable* table, bool parameters) {
     if (!is_op(args, OP_ARGS))
         return false;
 
@@ -88,13 +88,7 @@ static bool print_args(FILE* out, const Node* args, Variable* table, bool parame
     return true;
 }
 
-static bool print_op(FILE* out, const Node* node, const Node* parent, Variable* table) {
-    if (node->code < OP_ADD || node->code > OP_EQ || !node->left || !node->right) {
-        fprintf(stderr, "Не удалось восстановить выражение с кодом %d\n", node->code);
-        return false;
-    }
-
-    // Парсер хранит -x как 0 - x.
+bool print_op(FILE* out, const Node* node, const Node* parent, Variable* table) {
     if (is_unary_minus(node)) {
         fprintf(out, "-");
         return print_node(out, node->right, node, table);
@@ -115,7 +109,7 @@ static bool print_op(FILE* out, const Node* node, const Node* parent, Variable* 
     return true;
 }
 
-static bool print_node(FILE* out, const Node* node, const Node* parent, Variable* table) {
+bool print_node(FILE* out, const Node* node, const Node* parent, Variable* table) {
     if (!node)
         return false;
 
@@ -136,25 +130,27 @@ static bool print_node(FILE* out, const Node* node, const Node* parent, Variable
     }
 }
 
-static bool print_statements(FILE* out, const Node* list, Variable* table, int level) {
+bool print_statements(FILE* out, const Node* list, Variable* table, int level) {
     for (; list; list = list->right) {
         fprintf(out, "%*s", level * 4, "");
         if (!is_op(list, OP_LIST) || !print_statement(out, list->left, table, level))
             return false;
         fprintf(out, "\n");
     }
+
     return true;
 }
 
-static bool print_block(FILE* out, const Node* list, Variable* table, int level) {
+bool print_block(FILE* out, const Node* list, Variable* table, int level) {
     fprintf(out, " {\n");
     if (!print_statements(out, list, table, level + 1))
         return false;
     fprintf(out, "%*s}", level * 4, "");
+
     return true;
 }
 
-static bool name_taken(const Variable* table, const char* name) {
+bool name_taken(const Variable* table, const char* name) {
     for (size_t i = 0; table[i].name; i++) {
         if (strcmp(name, table[i].name) == 0)
             return true;
@@ -162,26 +158,7 @@ static bool name_taken(const Variable* table, const char* name) {
     return false;
 }
 
-static bool print_for(FILE* out, const Node* node, Variable* table, int level) {
-    char counter[64] = { };
-    snprintf(counter, sizeof(counter), "_repeat%d", level);
-    for (size_t i = 1; name_taken(table, counter); i++)
-        snprintf(counter, sizeof(counter), "_repeat%d_%zu", level, i);
-
-    fprintf(out, "%s %s = ", token_name(TOKEN_LET), counter);
-    if (!print_node(out, node->left, NULL, table))
-        return false;
-
-    // Как в write_for: выходим, когда осталось меньше одной итерации.
-    fprintf(out, "\n%*s%s ((%s < 1) == 0) {\n", level * 4, "", token_name(TOKEN_WHILE), counter);
-    if (!print_statements(out, node->right, table, level + 1))
-        return false;
-    fprintf(out, "%*s%s = %s - 1\n", (level + 1) * 4, "", counter, counter);
-    fprintf(out, "%*s}", level * 4, "");
-    return true;
-}
-
-static bool print_statement(FILE* out, const Node* node, Variable* table, int level) {
+bool print_statement(FILE* out, const Node* node, Variable* table, int level) {
     if (!node)
         return false;
     if (node->type == NODE_CALL)
@@ -192,7 +169,7 @@ static bool print_statement(FILE* out, const Node* node, Variable* table, int le
     const Node* left = node->left;
     const Node* right = node->right;
     int code = node->code;
-    // В старых деревьях ввод записан как x = scan().
+
     if (code == OP_ASSIGN && is_op(right, OP_SCAN) && !right->left && !right->right)
         code = OP_SCAN;
 
@@ -226,9 +203,6 @@ static bool print_statement(FILE* out, const Node* node, Variable* table, int le
         fprintf(out, ")");
         return true;
 
-    case OP_FOR:
-        return print_for(out, node, table, level);
-
     case OP_IF:
     case OP_WHILE:
         fprintf(out, "%s (", token_name(node->code == OP_IF ? TOKEN_IF : TOKEN_WHILE));
@@ -244,12 +218,12 @@ static bool print_statement(FILE* out, const Node* node, Variable* table, int le
         return print_block(out, right, table, level);
 
     default:
-        fprintf(stderr, "Неизвестная команда с кодом %d\n", node->code);
+        fprintf(stderr, "Неизвестная команда");
         return false;
     }
 }
 
-static bool print_function(FILE* out, const Node* node, Variable* table) {
+bool print_function(FILE* out, const Node* node, Variable* table) {
     fprintf(out, "%s ", token_name(TOKEN_FUNC));
     if (is_op(node, OP_MAIN)) {
         fprintf(out, "main()");
