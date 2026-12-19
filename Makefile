@@ -8,24 +8,26 @@ CXXFLAGS = -std=gnu++20 -Wshadow -Winit-self -Wredundant-decls -Wcast-align -Wun
            -Wnon-virtual-dtor -Woverloaded-virtual -Wpointer-arith -Wsign-promo \
            -Wstack-usage=8192 -Wstrict-aliasing -Wstrict-null-sentinel -Wtype-limits \
            -Wwrite-strings -Werror=vla -D_DEBUG -D_EJUDGE_CLIENT_SIDE
-CPPFLAGS = -Icommon/include -Ifrontend/include -Ibackend/include -Imiddlend/include -Iprocessor/include
+CPPFLAGS = -Icommon/include -Ifrontend/include -Ireverse/include -Ibackend/include -Imiddlend/include -Iprocessor/include
 
 BUILD = build
 INPUT = input.txt
+TREE = tree.txt
 OBJ = $(BUILD)/obj
 CPU = $(BUILD)/processor
 
 COMMON = $(patsubst %.cpp,$(OBJ)/%.o,$(wildcard common/src/*.cpp))
 FRONTEND = $(patsubst %.cpp,$(OBJ)/%.o,$(wildcard frontend/src/*.cpp))
+REVERSE = $(OBJ)/reverse/src/main.o $(OBJ)/reverse/src/reverse.o
 BACKEND = $(patsubst %.cpp,$(OBJ)/%.o,$(wildcard backend/src/*.cpp middlend/src/*.cpp))
 ASSEMBLER = $(OBJ)/processor/src/assembly.o
 SPU = $(OBJ)/processor/src/spu.o $(OBJ)/processor/src/commands.o $(OBJ)/processor/src/stack.o
-OBJECTS = $(COMMON) $(FRONTEND) $(BACKEND) $(ASSEMBLER) $(SPU)
+OBJECTS = $(COMMON) $(FRONTEND) $(REVERSE) $(BACKEND) $(ASSEMBLER) $(SPU)
 
-.PHONY: all comp frontend backend processor assembler spu run asm execute execute-tree tokens graph test sanitize clean clear
+.PHONY: all comp frontend backend processor assembler spu run reverse asm execute execute-tree tokens graph test sanitize clean clear
 
 all: comp processor
-comp: frontend backend
+comp: frontend backend $(BUILD)/reverse
 frontend: $(BUILD)/frontend
 backend: $(BUILD)/backend
 processor: assembler spu
@@ -33,11 +35,12 @@ assembler: $(CPU)/assembler
 spu: $(CPU)/spu
 
 $(BUILD)/frontend: $(COMMON) $(FRONTEND)
+$(BUILD)/reverse: $(COMMON) $(OBJ)/frontend/src/lexer.o $(REVERSE)
 $(BUILD)/backend: $(COMMON) $(BACKEND)
 $(CPU)/assembler: $(ASSEMBLER)
 $(CPU)/spu: $(SPU)
 
-$(BUILD)/frontend $(BUILD)/backend $(CPU)/assembler $(CPU)/spu:
+$(BUILD)/frontend $(BUILD)/reverse $(BUILD)/backend $(CPU)/assembler $(CPU)/spu:
 	@mkdir -p $(@D)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
@@ -49,6 +52,9 @@ $(OBJ)/%.o: %.cpp Makefile
 
 run: frontend
 	$(BUILD)/frontend "$(INPUT)" tree.txt $(BUILD)/tree.dot > $(BUILD)/tokens.txt
+
+reverse: $(BUILD)/reverse
+	$(BUILD)/reverse "$(TREE)"
 
 asm: backend
 	$(BUILD)/backend

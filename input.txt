@@ -11,29 +11,32 @@ start_laba koren(d) {
 }
 
 start_laba main() {
-    ovchose_say xuy = lovi_signal()
-    ovchose_say penis = lovi_signal()
-    ovchose_say ded = lovi_signal()
+    ovchose_say a
+    ovchose_say b
+    ovchose_say c
+
+    lovi_signal(a)
+    lovi_signal(b)
+    lovi_signal(c)
 
     # Линейное уравнение
-    ded_approve (xuy == 0) {
-        ded_approve (penis == 0) {
-            ded_approve (ded == 0) {
+    ded_approve (a == 0) {
+        ded_approve (b == 0) {
+            ded_approve (c == 0) {
                 pokazhi_dedu(-1)
-                sday_labu 0
+            } na_dopsu {
+                pokazhi_dedu(0)
             }
-
-            pokazhi_dedu(0)
-            sday_labu 0
+        } na_dopsu {
+            pokazhi_dedu(1)
+            pokazhi_dedu(-c / b)
         }
 
-        pokazhi_dedu(1)
-        pokazhi_dedu(-ded / penis)
         sday_labu 0
     }
 
     # Дискриминант
-    ovchose_say d = penis * penis - 4 * xuy * ded
+    ovchose_say d = b * b - 4 * a * c
 
     ded_approve (d < 0) {
         pokazhi_dedu(0)
@@ -42,15 +45,15 @@ start_laba main() {
 
     ded_approve (d == 0) {
         pokazhi_dedu(1)
-        pokazhi_dedu(-penis / (2 * xuy))
+        pokazhi_dedu(-b / (2 * a))
         sday_labu 0
     }
 
     ovchose_say k = koren(d)
 
     pokazhi_dedu(2)
-    pokazhi_dedu((-penis - k) / (2 * xuy))
-    pokazhi_dedu((-penis + k) / (2 * xuy))
+    pokazhi_dedu((-b - k) / (2 * a))
+    pokazhi_dedu((-b + k) / (2 * a))
 
     sday_labu 0
 }

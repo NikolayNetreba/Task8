@@ -10,7 +10,7 @@ int main(void) {
 
     FILE* input = fopen("tree.txt", "r");
     if (input == NULL) {
-        perror("tree.txt");
+        perror("Error opening tree.txt");
         return EXIT_FAILURE;
     }
 
@@ -26,15 +26,14 @@ int main(void) {
 
     FILE* output = fopen("asm.txt", "w");
     if (output == NULL) {
-        perror("asm.txt");
+        perror("Error opening asm.txt");
         tree_dtor(&tree);
         return EXIT_FAILURE;
     }
 
     ok = generate_asm(output, &tree);
 
-    if (fclose(output) != 0)
-        ok = false;
+    fclose(output);
 
     tree_dtor(&tree);
     if (!ok) {

@@ -24,13 +24,16 @@ bool write_node(FILE* out, const Tree* tree, const Node* node, size_t depth) {
         if (node->var_idx >= tree->name_count)
             return false;
         fputs(tree->names[node->var_idx], out);
+
     } else if (node->type == NODE_NUM) {
         if (!isfinite(node->val))
             return false;
         fprintf(out, "%lf", node->val);
+
     } else {
-        if ((node->type != NODE_OP && node->type != NODE_SENT) || !valid_code(node->code))
+        if ((node->type != NODE_OP) || !valid_code(node->code))
             return false;
+
         fprintf(out, "%d", node->code);
     }
 
@@ -40,11 +43,11 @@ bool write_node(FILE* out, const Tree* tree, const Node* node, size_t depth) {
 }
 
 bool write_tree(FILE* out, const Tree* tree) {
-    return out && tree && write_node(out, tree, tree->root, 0) && !ferror(out);
+    return out && tree && write_node(out, tree, tree->root, 0);
 }
 
 bool read_value(FILE* in, Tree* tree, Node* node) {
-    if (node->type == NODE_OP || node->type == NODE_SENT) {
+    if (node->type == NODE_OP) {
         if (fscanf(in, "%3d", &node->code) != 1)
             return false;
         if (node == tree->root && node->type == NODE_OP && node->code == -1)
@@ -55,23 +58,24 @@ bool read_value(FILE* in, Tree* tree, Node* node) {
     char* text = NULL;
     bool ok = false;
     if (node->type == NODE_NUM) {
-        if (fscanf(in, "%m[-+0-9.eE]", &text) != 1)
+        if (fscanf(in, "%m[-+0-9.]", &text) != 1)
             return false;
 
         char last = text[strlen(text) - 1];
         char extra = 0;
-        ok = (isdigit((unsigned char)last) || last == '.') && sscanf(text, "%lf%c", &node->val, &extra) == 1 && isfinite(node->val);
+        ok = (isdigit(last) || last == '.') && sscanf(text, "%lf%c", &node->val, &extra) == 1;
     } else {
         if (fscanf(in, "%m[A-Za-z0-9_]", &text) != 1)
             return false;
-        if (!isdigit((unsigned char)text[0]))
+        if (!isdigit(text[0]))
             ok = tree_set_name(tree, node, text, strlen(text));
     }
     free(text);
+
     return ok;
 }
 
-static bool read_node(FILE* in, Tree* tree, Node** out, size_t depth) {
+bool read_node(FILE* in, Tree* tree, Node** out, size_t depth) {
     if (fgetc(in) != '(')
         return false;
 
@@ -98,7 +102,15 @@ static bool read_node(FILE* in, Tree* tree, Node** out, size_t depth) {
 
 bool read_tree(FILE* in, Tree* out) {
     Tree tree = { };
-    if (!in || !out || !read_node(in, &tree, &tree.root, 0) || fgetc(in) != EOF) {
+    if (!in || !out || !read_node(in, &tree, &tree.root, 0)) {
+        tree_dtor(&tree);
+        return false;
+    }
+
+    int c = fgetc(in);
+    while (isspace(c))
+        c = fgetc(in);
+    if (c != EOF) {
         tree_dtor(&tree);
         return false;
     }
