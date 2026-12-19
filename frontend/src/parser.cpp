@@ -1,34 +1,14 @@
 #include "parser.h"
-#include "array.h"
 
 typedef struct {
     const Token* tokens;
     Tree* tree;
     size_t pos;
-    size_t parens;
     size_t depth;
 } Parser;
 
-typedef struct {
-    TokenType token;
-    OpType code;
-    int priority;
-} BinaryOp;
-
-enum { UNARY_PRIORITY = 3 };
-
-const BinaryOp BINARY_OPS[] = {
-    { TOKEN_ASSIGN, OP_EQ, 0 },
-    { TOKEN_EQ, OP_EQ, 0 },
-    { TOKEN_GT, OP_GT, 0 },
-    { TOKEN_LT, OP_LT, 0 },
-    { TOKEN_ADD, OP_ADD, 1 },
-    { TOKEN_SUB, OP_SUB, 1 },
-    { TOKEN_MUL, OP_MUL, 2 },
-    { TOKEN_DIV, OP_DIV, 2 }
-};
-
-bool parse_expression(Parser* ctx, Node** out, int min_priority);
+bool parse_comparison(Parser* ctx, Node** out);
+bool parse_p(Parser* ctx, Node** out);
 bool parse_statement(Parser* ctx, Node** out);
 
 const Token* current(const Parser* ctx) {
@@ -47,16 +27,9 @@ void newlines(Parser* ctx) {
 
 const Token* advance(Parser* ctx) {
     const Token* token = current(ctx);
-    ++ctx->pos;
-    if (token->type == TOKEN_LPAREN) {
-        ++ctx->parens;
-    }
-    if (token->type == TOKEN_RPAREN) {
-        --ctx->parens;
-    }
-    if (ctx->parens) {
-        newlines(ctx);
-    }
+    if (token->type != TOKEN_EOF)
+        ++ctx->pos;
+
     return token;
 }
 
@@ -64,6 +37,7 @@ bool take(Parser* ctx, TokenType type) {
     if (!at(ctx, type))
         return false;
     advance(ctx);
+
     return true;
 }
 
@@ -116,7 +90,7 @@ bool parse_arguments(Parser* ctx, Node** out, bool parameters) {
             take(ctx, TOKEN_LET);
             if (!parse_identifier(ctx, &link->left, NODE_VAR))
                 return false;
-        } else if (!parse_expression(ctx, &link->left, 0)) {
+        } else if (!parse_comparison(ctx, &link->left)) {
             return false;
         }
 
@@ -136,106 +110,145 @@ bool parse_call(Parser* ctx, Node** out, const Token* id) {
     return call && parse_arguments(ctx, &call->right, false);
 }
 
-bool parse_primary(Parser* ctx, Node** out) {
-    const Token* token = current(ctx);
-    if (take(ctx, TOKEN_NUMBER)) {
-        Node* num = add_node(out, NODE_NUM);
-        if (!num)
-            return false;
-        num->val = token->value;
-        return true;
-    }
-    if (take(ctx, TOKEN_ID)) {
+bool parse_minus(Parser* ctx, Node** out) {
+    Node* neg = add_op(out, OP_SUB);
+    if (!neg)
+        return false;
+    neg->left = make_num(0);
+    if (!neg->left)
+        return false;
+    return parse_p(ctx, &neg->right);
+}
+
+bool parse_operand(Parser* ctx, Node** out) {
+    const Token* token = advance(ctx);
+
+    switch ((int)token->type) {
+    case TOKEN_NUMBER:
+        *out = make_num(token->value);
+        return *out != NULL;
+
+    case TOKEN_ID:
         if (at(ctx, TOKEN_LPAREN))
             return parse_call(ctx, out, token);
         return add_named_node(ctx, out, NODE_VAR, token) != NULL;
-    }
-    if (take(ctx, TOKEN_SCAN)) {
-        return take(ctx, TOKEN_LPAREN) && take(ctx, TOKEN_RPAREN)
-            && add_op(out, OP_SCAN);
-    }
-    if (take(ctx, TOKEN_LPAREN))
-        return parse_expression(ctx, out, 0) && take(ctx, TOKEN_RPAREN);
 
-    if (take(ctx, TOKEN_ADD))
-        return parse_expression(ctx, out, UNARY_PRIORITY);
-    if (take(ctx, TOKEN_SUB)) {
-        Node* neg = add_op(out, OP_SUB);
-        if (!neg)
+    case TOKEN_LPAREN:
+        if (!parse_comparison(ctx, out))
             return false;
-        return add_node(&neg->left, NODE_NUM)
-            && parse_expression(ctx, &neg->right, UNARY_PRIORITY);
+        return take(ctx, TOKEN_RPAREN);
+
+    case TOKEN_ADD:
+        return parse_p(ctx, out);
+    case TOKEN_SUB:
+        return parse_minus(ctx, out);
+    default:
+        return false;
     }
-    return false;
 }
 
-const BinaryOp* binary_op(TokenType type) {
-    for (size_t i = 0; i < ARRAY_SIZE(BINARY_OPS); i++)
-        if (BINARY_OPS[i].token == type)
-            return &BINARY_OPS[i];
-    return NULL;
-}
-
-bool parse_expression(Parser* ctx, Node** out, int min_priority) {
-    if (++ctx->depth > 256)
+bool parse_p(Parser* ctx, Node** out) {
+    if (ctx->depth >= 256)
         return false;
-    if (!parse_primary(ctx, out))
-        return false;
-    bool compared = false;
-    const BinaryOp* op = NULL;
-    while ((op = binary_op(current(ctx)->type)) && op->priority >= min_priority) {
-        if (op->priority == 0 && compared)
-            return false;
-        compared = op->priority == 0;
-        advance(ctx);
-        Node* node = add_op(out, op->code);
-        if (!node)
-            return false;
 
-        if (!parse_expression(ctx, &node->right, op->priority + 1))
-            return false;
-    }
+    ++ctx->depth;
+    bool ok = parse_operand(ctx, out);
     --ctx->depth;
+
+    return ok;
+}
+
+bool parse_t(Parser* ctx, Node** out) {
+    if (!parse_p(ctx, out))
+        return false;
+
+    while (at(ctx, TOKEN_MUL) || at(ctx, TOKEN_DIV)) {
+        TokenType op = advance(ctx)->type;
+        Node* node = add_op(out, op == TOKEN_MUL ? OP_MUL : OP_DIV);
+        if (!node || !parse_p(ctx, &node->right))
+            return false;
+    }
     return true;
+}
+
+bool parse_e(Parser* ctx, Node** out) {
+    if (!parse_t(ctx, out))
+        return false;
+
+    while (at(ctx, TOKEN_ADD) || at(ctx, TOKEN_SUB)) {
+        TokenType op = advance(ctx)->type;
+        Node* node = add_op(out, op == TOKEN_ADD ? OP_ADD : OP_SUB);
+        if (!node || !parse_t(ctx, &node->right))
+            return false;
+    }
+    return true;
+}
+
+bool parse_comparison(Parser* ctx, Node** out) {
+    if (!parse_e(ctx, out))
+        return false;
+
+    OpType op = OP_UNKNOWN;
+    if (take(ctx, TOKEN_LT))
+        op = OP_LT;
+    else if (take(ctx, TOKEN_GT))
+        op = OP_GT;
+    else if (take(ctx, TOKEN_EQ) || take(ctx, TOKEN_ASSIGN))
+        op = OP_EQ;
+    else
+        return true;
+
+    Node* node = add_op(out, op);
+    return node && parse_e(ctx, &node->right);
 }
 
 bool parse_declaration(Parser* ctx, Node** out) {
     advance(ctx);
+
     Node* def = add_op(out, OP_ASSIGN);
     if (!def || !parse_identifier(ctx, &def->left, NODE_VAR))
         return false;
+
     if (take(ctx, TOKEN_ASSIGN))
-        return parse_expression(ctx, &def->right, 0);
+        return parse_comparison(ctx, &def->right);
+
     return add_node(&def->right, NODE_NUM) != NULL;
 }
 
 bool parse_block(Parser* ctx, Node** tail) {
     if (++ctx->depth > 256)
         return false;
+
     newlines(ctx);
-    if (!take(ctx, TOKEN_LBRACE))
+    if (!take(ctx, TOKEN_LBRACE)) // {
         return false;
+
     newlines(ctx);
-    while (!at(ctx, TOKEN_RBRACE)) {
+    while (!at(ctx, TOKEN_RBRACE)) { // }
         if (at(ctx, TOKEN_EOF))
             return false;
+
         Node* link = add_op(tail, OP_LIST);
         if (!link || !parse_statement(ctx, &link->left) || !end_statement(ctx))
             return false;
         tail = &link->right;
     }
     advance(ctx);
+
     --ctx->depth;
     return true;
 }
 
 bool parse_control(Parser* ctx, Node** out) {
     const Token* start = advance(ctx);
+
     OpType op = start->type == TOKEN_WHILE ? OP_WHILE : OP_IF;
     Node* node = add_op(out, op);
-    if (!node || !take(ctx, TOKEN_LPAREN) || !parse_expression(ctx, &node->left, 0)
+
+    if (!node || !take(ctx, TOKEN_LPAREN) || !parse_comparison(ctx, &node->left)
         || !take(ctx, TOKEN_RPAREN) || !parse_block(ctx, &node->right))
         return false;
+
     if (op == OP_WHILE)
         return true;
 
@@ -246,54 +259,93 @@ bool parse_control(Parser* ctx, Node** out) {
         return branches && parse_block(ctx, &branches->right);
     }
     ctx->pos = after_block;
+
     return true;
 }
 
-bool parse_statement(Parser* ctx, Node** out) {
-    const Token* start = current(ctx);
-    if (at(ctx, TOKEN_LET))
-        return parse_declaration(ctx, out);
-    if (at(ctx, TOKEN_IF) || at(ctx, TOKEN_WHILE))
-        return parse_control(ctx, out);
-    if (take(ctx, TOKEN_PRINT)) {
-        Node* node = add_op(out, OP_PRINT);
-        return node && take(ctx, TOKEN_LPAREN) && parse_expression(ctx, &node->left, 0)
-            && take(ctx, TOKEN_RPAREN);
-    }
-    if (take(ctx, TOKEN_RETURN)) {
-        Node* node = add_op(out, OP_RETURN);
-        if (!node)
+bool parse_io(Parser* ctx, Node** out) {
+    OpType op = advance(ctx)->type == TOKEN_SCAN ? OP_SCAN : OP_PRINT;
+    if (!take(ctx, TOKEN_LPAREN))
+        return false;
+
+    Node* node = add_op(out, op);
+    if (!node)
+        return false;
+
+    if (op == OP_SCAN) {
+        if (!parse_identifier(ctx, &node->left, NODE_VAR))
             return false;
-        if (at(ctx, TOKEN_NEWLINE) || at(ctx, TOKEN_RBRACE) || at(ctx, TOKEN_EOF))
-            return add_node(&node->left, NODE_NUM) != NULL;
-        return parse_expression(ctx, &node->left, 0);
+    } else if (!parse_comparison(ctx, &node->left)) {
+        return false;
     }
-    if (take(ctx, TOKEN_ID)) {
-        if (at(ctx, TOKEN_LPAREN))
-            return parse_call(ctx, out, start);
-        Node* node = add_op(out, OP_ASSIGN);
-        return node && take(ctx, TOKEN_ASSIGN) && add_named_node(ctx, &node->left, NODE_VAR, start)
-            && parse_expression(ctx, &node->right, 0);
+    return take(ctx, TOKEN_RPAREN);
+}
+
+bool parse_return(Parser* ctx, Node** out) {
+    advance(ctx);
+
+    Node* node = add_op(out, OP_RETURN);
+    if (!node)
+        return false;
+
+    if (at(ctx, TOKEN_NEWLINE) || at(ctx, TOKEN_RBRACE) || at(ctx, TOKEN_EOF))
+        return add_node(&node->left, NODE_NUM) != NULL;
+
+    return parse_comparison(ctx, &node->left);
+}
+
+bool parse_assignment_or_call(Parser* ctx, Node** out) {
+    const Token* id = advance(ctx);
+
+    if (at(ctx, TOKEN_LPAREN))
+        return parse_call(ctx, out, id);
+
+    if (!take(ctx, TOKEN_ASSIGN))
+        return false;
+
+    Node* node = add_op(out, OP_ASSIGN);
+    add_named_node(ctx, &node->left, NODE_VAR, id);
+
+    return parse_comparison(ctx, &node->right);
+}
+
+bool parse_statement(Parser* ctx, Node** out) {
+    switch ((int)current(ctx)->type) {
+    case TOKEN_LET:
+        return parse_declaration(ctx, out);
+    case TOKEN_IF:
+    case TOKEN_WHILE:
+        return parse_control(ctx, out);
+    case TOKEN_SCAN:
+    case TOKEN_PRINT:
+        return parse_io(ctx, out);
+    case TOKEN_RETURN:
+        return parse_return(ctx, out);
+    case TOKEN_ID:
+        return parse_assignment_or_call(ctx, out);
+    default:
+        return false;
     }
-    return false;
 }
 
 bool parse_function(Parser* ctx, Node** out) {
     advance(ctx);
+
     const Token* id = current(ctx);
     if (!take(ctx, TOKEN_ID))
         return false;
 
     if (!take(ctx, TOKEN_LPAREN))
         return false;
+
     if (token_equals(id, "main") && take(ctx, TOKEN_RPAREN)) {
         Node* main_func = add_op(out, OP_MAIN);
         return main_func && parse_block(ctx, &main_func->left);
     }
 
     Node* def = add_named_node(ctx, out, NODE_DEF, id);
-    if (!def || !parse_arguments(ctx, &def->left, true))
-        return false;
+    parse_arguments(ctx, &def->left, true);
+
     Node* body = add_op(&def->right, OP_LIST);
     return body && parse_block(ctx, &body->left);
 }

@@ -62,13 +62,20 @@ int main(int argc, char* argv[]) {
     size_t length = 0;
     char* source = read_source(input, &length);
     if (!source) {
-        fprintf(stderr, "Не удалось прочитать %s\n", input);
+        fprintf(stderr, "Error reading %s\n", input);
         return 1;
     }
 
     TokenArray tokens = { 0 };
+    LexerError error = tokenize(source, length, &tokens);
+    if (error != LEX_OK) {
+        fprintf(stderr, "Error: %s\n", lexer_error_text(error));
+        free(source);
+        return 1;
+    }
+
     Tree tree = { 0 };
-    bool ok = tokenize(source, length, &tokens) && parse_program(&tokens, &tree);
+    bool ok = parse_program(&tokens, &tree);
 
     tokens_dtor(&tokens);
     free(source);

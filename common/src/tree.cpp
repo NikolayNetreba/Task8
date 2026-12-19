@@ -7,6 +7,7 @@ Node* make_node(NodeType type) {
     Node* node = (Node*)calloc(1, sizeof(Node));
     if (node)
         node->type = type;
+
     return node;
 }
 
@@ -14,6 +15,7 @@ Node* make_num(double val) {
     Node* node = make_node(NODE_NUM);
     if (node)
         node->val = val;
+
     return node;
 }
 

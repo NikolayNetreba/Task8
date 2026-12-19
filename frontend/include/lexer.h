@@ -4,6 +4,15 @@
 #include <stddef.h>
 
 typedef enum {
+    LEX_OK = 0,
+    LEX_NO_MEMORY,
+    LEX_UNKNOWN_SYMBOL,
+    LEX_EXPECTED_DIGIT,
+    LEX_INVALID_NUMBER,
+    LEX_NUMBER_OVERFLOW
+} LexerError;
+
+typedef enum {
     TOKEN_NUMBER,
     TOKEN_ID,
 
@@ -50,7 +59,8 @@ typedef struct {
     size_t capacity;
 } TokenArray;
 
-bool tokenize(const char* source, size_t length, TokenArray* out);
+LexerError tokenize(const char* source, size_t length, TokenArray* out);
+const char* lexer_error_text(LexerError error);
 void tokens_dtor(TokenArray* tokens);
 const char* token_name(TokenType type);
 bool token_equals(const Token* token, const char* word);

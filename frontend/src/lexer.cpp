@@ -2,6 +2,7 @@
 #include "array.h"
 #include "syntax.h"
 
+#include <math.h>
 #include <string.h>
 
 typedef struct {
@@ -10,6 +11,25 @@ typedef struct {
     size_t pos;
     TokenArray tokens;
 } Lexer;
+
+const char* lexer_error_text(LexerError error) {
+    switch (error) {
+    case LEX_OK:
+        return "Ошибок нет";
+    case LEX_NO_MEMORY:
+        return "Не хватает памяти";
+    case LEX_UNKNOWN_SYMBOL:
+        return "Неизвестный символ";
+    case LEX_EXPECTED_DIGIT:
+        return "После точки нужна цифра";
+    case LEX_INVALID_NUMBER:
+        return "Неверный формат числа";
+    case LEX_NUMBER_OVERFLOW:
+        return "Слишком большое число";
+    default:
+        return "Неизвестная ошибка";
+    }
+}
 
 const char* token_name(TokenType type) {
     for (size_t i = 0; i < ARRAY_SIZE(KEYWORDS); i++)
@@ -44,12 +64,12 @@ bool is_letter(char c) {
     return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || c == '_';
 }
 
-bool add_token(Lexer* lex, TokenType type, size_t start, double value) {
+LexerError add_token(Lexer* lex, TokenType type, size_t start, double value) {
     TokenArray* tokens = &lex->tokens;
     if (tokens->size == tokens->capacity) {
         Token* data = (Token*)array_grow(tokens->data, &tokens->capacity, sizeof(*data));
         if (!data)
-            return false;
+            return LEX_NO_MEMORY;
         tokens->data = data;
     }
 
@@ -63,26 +83,29 @@ bool add_token(Lexer* lex, TokenType type, size_t start, double value) {
         }
     }
     tokens->data[tokens->size++] = token;
-    return true;
+    return LEX_OK;
 }
 
-bool number(Lexer* lex) {
+LexerError number(Lexer* lex) {
     const char* s = lex->source;
     size_t start = lex->pos;
     double val = 0;
 
-    while (is_digit(s[lex->pos])) {
+    while (lex->pos < lex->size && is_digit(s[lex->pos])) {
         val = val * 10 + (s[lex->pos] - '0');
         lex->pos++;
     }
 
-    if (s[lex->pos] == '.') {
+    if (!isfinite(val))
+        return LEX_NUMBER_OVERFLOW;
+
+    if (lex->pos < lex->size && s[lex->pos] == '.') {
         lex->pos++;
-        if (!is_digit(s[lex->pos]))
-            return false;
+        if (lex->pos == lex->size || !is_digit(s[lex->pos]))
+            return LEX_EXPECTED_DIGIT;
 
         double ten_deg = 10;
-        while (is_digit(s[lex->pos])) {
+        while (lex->pos < lex->size && is_digit(s[lex->pos])) {
             int num = s[lex->pos] - '0';
             val += num / ten_deg;
             ten_deg *= 10;
@@ -90,13 +113,13 @@ bool number(Lexer* lex) {
         }
     }
 
-    if (is_letter(s[lex->pos]) || s[lex->pos] == '.')
-        return false;
+    if (lex->pos < lex->size && (is_letter(s[lex->pos]) || s[lex->pos] == '.'))
+        return LEX_INVALID_NUMBER;
 
     return add_token(lex, TOKEN_NUMBER, start, val);
 }
 
-bool symbol(Lexer* lex) {
+LexerError symbol(Lexer* lex) {
     size_t start = lex->pos;
     size_t longest = 0;
     TokenType type = TOKEN_EOF;
@@ -107,48 +130,59 @@ bool symbol(Lexer* lex) {
             type = SYMBOLS[i].type;
         }
     }
+
     if (!longest)
-        return false;
+        return LEX_UNKNOWN_SYMBOL;
+
     lex->pos += longest;
     return add_token(lex, type, start, 0);
 }
 
-bool scan_tokens(Lexer* lex) {
+LexerError scan_tokens(Lexer* lex) {
     const char* s = lex->source;
+
     while (lex->pos < lex->size) {
+        LexerError error = LEX_OK;
         char c = s[lex->pos];
+
         if (c == ' ' || c == '\t') {
             ++lex->pos;
+
         } else if (c == '\n') {
             size_t start = lex->pos++;
-            if (!add_token(lex, TOKEN_NEWLINE, start, 0))
-                return false;
+            error = add_token(lex, TOKEN_NEWLINE, start, 0);
+
         } else if (c == '#') {
             while (lex->pos < lex->size && s[lex->pos] != '\n')
                 ++lex->pos;
+
         } else if (is_digit(c)) {
-            if (!number(lex))
-                return false;
+            error = number(lex);
+
         } else if (is_letter(c)) {
             size_t start = lex->pos++;
-            while (is_letter(s[lex->pos]) || is_digit(s[lex->pos])) {
+            while (lex->pos < lex->size && (is_letter(s[lex->pos]) || is_digit(s[lex->pos]))) {
                 ++lex->pos;
             }
-            if (!add_token(lex, TOKEN_ID, start, 0))
-                return false;
-        } else if (!symbol(lex)) {
-            return false;
+            error = add_token(lex, TOKEN_ID, start, 0);
+        } else {
+            error = symbol(lex);
         }
+
+        if (error != LEX_OK)
+            return error;
     }
     return add_token(lex, TOKEN_EOF, lex->pos, 0);
 }
 
-bool tokenize(const char* source, size_t length, TokenArray* out) {
+LexerError tokenize(const char* source, size_t length, TokenArray* out) {
     Lexer lex = { .source = source, .size = length };
-    if (!scan_tokens(&lex)) {
+    LexerError error = scan_tokens(&lex);
+    if (error != LEX_OK) {
         tokens_dtor(&lex.tokens);
-        return false;
+        return error;
     }
+
     *out = lex.tokens;
-    return true;
+    return LEX_OK;
 }

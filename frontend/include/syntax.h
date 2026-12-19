@@ -15,7 +15,8 @@ static const Spelling KEYWORDS[] = {
     { TOKEN_ELSE, "na_dopsu" },
     { TOKEN_RETURN, "sday_labu" },
     { TOKEN_PRINT, "pokazhi_dedu" },
-    { TOKEN_SCAN, "lovi_signal" }
+    { TOKEN_SCAN, "lovi_signal" },
+    { TOKEN_SCAN, "scan" }
 };
 
 static const Spelling SYMBOLS[] = {

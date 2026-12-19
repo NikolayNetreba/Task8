@@ -66,7 +66,6 @@ bool write_call(Backend* ctx, const Node* node) {
             return false;
     }
 
-    // Аргументы вычислены в старом кадре. Теперь сдвигаем BX за его конец.
     if (ctx->var_count)
         fprintf(ctx->out, "PUSH BX\nPUSH %zu\nADD\nPOP BX\n", ctx->var_count * accuracy);
     fprintf(ctx->out, "CALL :func%zu # %s\nPOP BX\nPUSH AX\n", id, name);

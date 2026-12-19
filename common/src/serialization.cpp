@@ -5,21 +5,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-static bool valid_code(int code) {
+bool valid_code(int code) {
     return (code >= OP_ROOT && code <= OP_ASSIGN) || code == OP_OPEN_BODY;
 }
 
-static bool is_name(NodeType type) {
+bool is_name(NodeType type) {
     return type == NODE_VAR || type == NODE_DEF || type == NODE_CALL;
 }
 
-static bool write_node(FILE* out, const Tree* tree, const Node* node, size_t depth) {
+bool write_node(FILE* out, const Tree* tree, const Node* node, size_t depth) {
     if (!node)
         return fputs("()", out) >= 0;
     if (depth > MAX_TREE_DEPTH)
         return false;
 
-    fprintf(out, "((%c", node->type);
+    fprintf(out, "(%c", node->type);
     if (is_name(node->type)) {
         if (node->var_idx >= tree->name_count)
             return false;
@@ -43,7 +43,7 @@ bool write_tree(FILE* out, const Tree* tree) {
     return out && tree && write_node(out, tree, tree->root, 0) && !ferror(out);
 }
 
-static bool read_value(FILE* in, Tree* tree, Node* node) {
+bool read_value(FILE* in, Tree* tree, Node* node) {
     if (node->type == NODE_OP || node->type == NODE_SENT) {
         if (fscanf(in, "%3d", &node->code) != 1)
             return false;
@@ -74,14 +74,15 @@ static bool read_value(FILE* in, Tree* tree, Node* node) {
 static bool read_node(FILE* in, Tree* tree, Node** out, size_t depth) {
     if (fgetc(in) != '(')
         return false;
-    int marker = fgetc(in);
-    if (marker == ')')
-        return true;
-    if (marker != '(' || depth > MAX_TREE_DEPTH)
-        return false;
 
     int type = fgetc(in);
-    if (type < NODE_NUM || type > NODE_CALL)
+    if (type == ')')
+        return true;
+
+    if (type == '(')
+        type = fgetc(in);
+
+    if (type < NODE_NUM || type > NODE_CALL || depth > MAX_TREE_DEPTH)
         return false;
 
     Node* node = make_node((NodeType)type);
@@ -96,11 +97,12 @@ static bool read_node(FILE* in, Tree* tree, Node** out, size_t depth) {
 }
 
 bool read_tree(FILE* in, Tree* out) {
-    Tree tree = { 0 };
-    if (!in || !out || !read_node(in, &tree, &tree.root, 0) || fgetc(in) != EOF || ferror(in)) {
+    Tree tree = { };
+    if (!in || !out || !read_node(in, &tree, &tree.root, 0) || fgetc(in) != EOF) {
         tree_dtor(&tree);
         return false;
     }
+
     *out = tree;
     return true;
 }

@@ -8,7 +8,7 @@
 int main(void) {
     Tree tree = { 0 };
 
-    FILE* input = fopen("tree.txt", "rb");
+    FILE* input = fopen("tree.txt", "r");
     if (input == NULL) {
         perror("tree.txt");
         return EXIT_FAILURE;
