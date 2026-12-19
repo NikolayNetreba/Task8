@@ -3,7 +3,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/stat.h>
 
 int main(int argc, char* argv[]) {
     const char* path = argc > 1 ? argv[1] : "tree.txt";
@@ -29,14 +28,18 @@ int main(int argc, char* argv[]) {
     }
 
     ok = write_source(output, &tree);
-
+    bool io_error = ferror(output);
     if (fclose(output) != 0)
-        ok = false;
+        io_error = true;
 
     tree_dtor(&tree);
 
-    if (!ok) {
+    if (io_error) {
         fprintf(stderr, "Ошибка записи restored.txt\n");
+        return EXIT_FAILURE;
+    }
+    if (!ok) {
+        fprintf(stderr, "Не удалось восстановить программу из %s\n", path);
         return EXIT_FAILURE;
     }
 

@@ -5,15 +5,11 @@
 
 typedef struct {
     FILE* out;
-    const Tree* tree;
+    Tree* tree;
 
-    size_t* globals;
     size_t* offsets;
-    const Node** functions;
-
-    size_t global_count;
     size_t var_count;
     size_t label_count;
 } Backend;
 
-bool generate_asm(FILE* out, const Tree* tree);
+bool generate_asm(FILE* out, Tree* tree);

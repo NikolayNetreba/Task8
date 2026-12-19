@@ -264,6 +264,10 @@ static ErrorStack expand_stack(stack_t* stack) {
         stack->capacity = newCapacity;
 
         fill_data_with_poison(stack);
+
+#ifdef DEBUG
+        stack->hash = calc_full_stack_hash(stack);
+#endif
     }
 
     STACK_CHECK(stack);
@@ -285,6 +289,10 @@ static ErrorStack narrow_stack(stack_t* stack) {
 
         fill_data_with_poison(stack);
     }
+
+#ifdef DEBUG
+    stack->hash = calc_full_stack_hash(stack);
+#endif
 
     STACK_CHECK(stack);
 

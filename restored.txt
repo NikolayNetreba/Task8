@@ -1,0 +1,53 @@
+start_laba Yvain(Palamides) {
+    ovchose_say Gareth = Palamides + 1
+    ovchose_say _repeat1 = 24
+    no_slip_while ((_repeat1 < 1) == 0) {
+        Gareth = (Gareth + Palamides / Gareth) / 2
+        _repeat1 = _repeat1 - 1
+    }
+    sday_labu Gareth
+}
+
+start_laba main() {
+    ovchose_say Gawain = 0
+    ovchose_say Lancelot = 0
+    ovchose_say Galahad = 0
+    lovi_signal(Gawain)
+    lovi_signal(Lancelot)
+    lovi_signal(Galahad)
+    ovchose_say Bedivere = 0
+    ovchose_say Percival = 0
+    ovchose_say Tristan = 0
+    ded_approve (Gawain == 0) {
+        ded_approve (Lancelot * Lancelot > 0) {
+            Bedivere = 1
+            Percival = -Galahad / Lancelot
+        }
+        ded_approve (Lancelot == 0) {
+            ded_approve (Galahad == 0) {
+                Bedivere = -1
+            }
+        }
+    }
+    ded_approve (Gawain * Gawain > 0) {
+        ovchose_say disc = Lancelot * Lancelot - 4 * Gawain * Galahad
+        ovchose_say denom = 2 * Gawain
+        ded_approve (disc == 0) {
+            Bedivere = 1
+            Percival = -Lancelot / denom
+        }
+        ded_approve (disc > 0) {
+            ovchose_say guess = Yvain(disc)
+            Bedivere = 2
+            Percival = (-Lancelot - guess) / denom
+            Tristan = (-Lancelot + guess) / denom
+        }
+    }
+    pokazhi_dedu(Bedivere)
+    ded_approve (Bedivere > 0) {
+        pokazhi_dedu(Percival)
+    }
+    ded_approve (Bedivere == 2) {
+        pokazhi_dedu(Tristan)
+    }
+}

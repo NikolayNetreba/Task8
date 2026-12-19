@@ -5,46 +5,54 @@
 #include <stdlib.h>
 #include <string.h>
 
-bool write_expression(Backend* ctx, const Node* node);
-bool write_block(Backend* ctx, const Node* list);
+bool write_expression(Backend* ctx, Node* node);
+bool write_block(Backend* ctx, Node* list);
 
-bool is_op(const Node* node, int code) {
+bool is_op(Node* node, int code) {
     return node && node->type == NODE_OP && node->code == code;
 }
 
-bool write_var(Backend* ctx, const Node* var, const char* command) {
+bool write_var(Backend* ctx, Node* var, const char* command) {
     if (!var || var->type != NODE_VAR)
         return false;
 
     size_t id = var->var_idx;
-    if (ctx->offsets[id])
-        fprintf(ctx->out, "%s [BX+%zu]\n", command, ctx->offsets[id] - 1);
-    else if (ctx->globals[id])
-        fprintf(ctx->out, "%s [%zu]\n", command, ctx->globals[id] - 1);
-    else {
+    if (!ctx->offsets[id]) {
         fprintf(stderr, "Неизвестная переменная %s\n", ctx->tree->names[id]);
         return false;
     }
+
+    fprintf(ctx->out, "%s [BX+%zu]\n", command, ctx->offsets[id] - 1);
     return true;
 }
 
-const Node* next_arg(const Node* arg) {
+Node* next_arg(Node* arg) {
     return is_op(arg->right, OP_LIST) ? arg->right : NULL;
 }
 
-size_t arg_count(const Node* args) {
+size_t arg_count(Node* args) {
     size_t count = 0;
-    for (const Node* arg = args; arg && arg->left; arg = next_arg(arg))
+    for (Node* arg = args; arg && arg->left; arg = next_arg(arg))
         count++;
     return count;
 }
 
-bool write_call(Backend* ctx, const Node* node) {
+Node* find_function(Tree* tree, size_t id) {
+    for (Node* list = tree->root; list; list = list->right) {
+        Node* def = list->left;
+        if (def && def->type == NODE_DEF && def->var_idx == id)
+            return def;
+    }
+
+    return NULL;
+}
+
+bool write_call(Backend* ctx, Node* node) {
     size_t id = node->var_idx;
     const char* name = ctx->tree->names[id];
     size_t count = arg_count(node->right);
 
-    const Node* def = ctx->functions[id];
+    Node* def = find_function(ctx->tree, id);
     if (!def && strcmp(name, "sqrt") == 0) {
         if (count != 1 || !write_expression(ctx, node->right->left))
             return false;
@@ -61,7 +69,7 @@ bool write_call(Backend* ctx, const Node* node) {
     }
 
     fprintf(ctx->out, "PUSH BX\n");
-    for (const Node* arg = node->right; arg && arg->left; arg = next_arg(arg)) {
+    for (Node* arg = node->right; arg && arg->left; arg = next_arg(arg)) {
         if (!write_expression(ctx, arg->left))
             return false;
     }
@@ -72,11 +80,11 @@ bool write_call(Backend* ctx, const Node* node) {
     return true;
 }
 
-bool is_comparison(const Node* node) {
+bool is_comparison(Node* node) {
     return is_op(node, OP_LT) || is_op(node, OP_GT) || is_op(node, OP_EQ);
 }
 
-bool jump_if_false(Backend* ctx, const Node* condition, size_t label) {
+bool jump_if_false(Backend* ctx, Node* condition, size_t label) {
     if (!is_comparison(condition)) {
         if (!write_expression(ctx, condition))
             return false;
@@ -96,7 +104,7 @@ bool jump_if_false(Backend* ctx, const Node* condition, size_t label) {
     return true;
 }
 
-bool write_expression(Backend* ctx, const Node* node) {
+bool write_expression(Backend* ctx, Node* node) {
     if (!node)
         return false;
 
@@ -152,9 +160,9 @@ bool write_expression(Backend* ctx, const Node* node) {
     return true;
 }
 
-bool write_if(Backend* ctx, const Node* node) {
+bool write_if(Backend* ctx, Node* node) {
     size_t label = ctx->label_count++;
-    const Node* body = node->right;
+    Node* body = node->right;
     if (!jump_if_false(ctx, node->left, label))
         return false;
 
@@ -173,7 +181,7 @@ bool write_if(Backend* ctx, const Node* node) {
     return true;
 }
 
-bool write_while(Backend* ctx, const Node* node) {
+bool write_while(Backend* ctx, Node* node) {
     size_t label = ctx->label_count++;
     fprintf(ctx->out, ":while%zu\n", label);
     if (!jump_if_false(ctx, node->left, label))
@@ -184,12 +192,12 @@ bool write_while(Backend* ctx, const Node* node) {
     return true;
 }
 
-bool write_for(Backend* ctx, const Node* node) {
+bool write_for(Backend* ctx, Node* node) {
     size_t label = ctx->label_count++;
     if (!write_expression(ctx, node->left))
         return false;
     size_t counter = ctx->var_count++;
-    if (ctx->global_count + ctx->var_count > RAM_SIZE)
+    if (ctx->var_count > RAM_SIZE)
         return false;
     fprintf(ctx->out, "POP [BX+%zu]\n:for%zu\n", counter, label);
     fprintf(ctx->out, "PUSH [BX+%zu]\nPUSH %d\nJB :end%zu\n", counter, accuracy, label);
@@ -201,7 +209,7 @@ bool write_for(Backend* ctx, const Node* node) {
     return true;
 }
 
-bool write_statement(Backend* ctx, const Node* node) {
+bool write_statement(Backend* ctx, Node* node) {
     if (!node)
         return false;
     if (node->type == NODE_OP) {
@@ -237,7 +245,7 @@ bool write_statement(Backend* ctx, const Node* node) {
     return true;
 }
 
-bool write_block(Backend* ctx, const Node* list) {
+bool write_block(Backend* ctx, Node* list) {
     for (; list; list = list->right) {
         if (!is_op(list, OP_LIST) || !write_statement(ctx, list->left))
             return false;
@@ -245,13 +253,13 @@ bool write_block(Backend* ctx, const Node* list) {
     return true;
 }
 
-void collect_vars(Backend* ctx, const Node* node) {
+void collect_vars(Backend* ctx, Node* node) {
     if (!node || node->type != NODE_OP)
         return;
     if (node->code == OP_ASSIGN || node->code == OP_SCAN) {
         if (node->left && node->left->type == NODE_VAR) {
             size_t id = node->left->var_idx;
-            if (!ctx->globals[id] && !ctx->offsets[id])
+            if (!ctx->offsets[id])
                 ctx->offsets[id] = ++ctx->var_count;
         }
         return;
@@ -260,17 +268,17 @@ void collect_vars(Backend* ctx, const Node* node) {
     collect_vars(ctx, node->right);
 }
 
-bool write_function(Backend* ctx, const Node* def) {
+bool write_function(Backend* ctx, Node* def) {
     memset(ctx->offsets, 0, ctx->tree->name_count * sizeof(size_t));
     ctx->var_count = 0;
-    const Node* body = def->left;
+    Node* body = def->left;
 
     if (def->type == NODE_DEF) {
         if (!is_op(def->right, OP_LIST))
             return false;
         body = def->right->left;
         fprintf(ctx->out, "\n:func%zu # %s\n", def->var_idx, ctx->tree->names[def->var_idx]);
-        for (const Node* arg = def->left; arg && arg->left; arg = next_arg(arg)) {
+        for (Node* arg = def->left; arg && arg->left; arg = next_arg(arg)) {
             if (arg->left->type != NODE_VAR || ctx->offsets[arg->left->var_idx])
                 return false;
             ctx->offsets[arg->left->var_idx] = ++ctx->var_count;
@@ -282,7 +290,7 @@ bool write_function(Backend* ctx, const Node* def) {
     }
 
     collect_vars(ctx, body);
-    if (ctx->global_count + ctx->var_count > RAM_SIZE) {
+    if (ctx->var_count > RAM_SIZE) {
         fprintf(stderr, "Недостаточно оперативной памяти\n");
         return false;
     }
@@ -296,64 +304,52 @@ bool write_function(Backend* ctx, const Node* def) {
 }
 
 bool write_program(Backend* ctx) {
-    const Node* root = ctx->tree->root;
-    const Node* main_func = NULL;
+    Node* root = ctx->tree->root;
+    Node* main_func = NULL;
     if (!is_op(root, OP_ROOT))
         return false;
 
-    for (const Node* list = root; list; list = list->right) {
-        const Node* node = list->left;
+    for (Node* list = root; list; list = list->right) {
+        Node* node = list->left;
         if (!node || (list != root && !is_op(list, OP_LIST)))
             return false;
+
         if (node->type == NODE_DEF) {
-            if (ctx->functions[node->var_idx])
+            if (find_function(ctx->tree, node->var_idx) != node) {
+                fprintf(stderr, "Повторное определение функции %s\n", ctx->tree->names[node->var_idx]);
                 return false;
-            ctx->functions[node->var_idx] = node;
+            }
         } else if (is_op(node, OP_MAIN)) {
             if (main_func)
                 return false;
             main_func = node;
-        } else if (is_op(node, OP_ASSIGN) && node->left && node->left->type == NODE_VAR) {
-            size_t id = node->left->var_idx;
-            if (!ctx->globals[id])
-                ctx->globals[id] = ++ctx->global_count;
         } else {
+            fprintf(stderr, "На верхнем уровне разрешены только функции\n");
             return false;
         }
     }
 
-    if (ctx->global_count > RAM_SIZE)
-        return false;
-    fprintf(ctx->out, "PUSH %zu\nPOP BX\n", ctx->global_count * accuracy);
-    for (const Node* list = root; list; list = list->right) {
-        if (is_op(list->left, OP_ASSIGN) && !write_statement(ctx, list->left))
-            return false;
-    }
+    fprintf(ctx->out, "PUSH 0\nPOP BX\n");
     if (main_func)
         fprintf(ctx->out, "CALL :main\n");
     fprintf(ctx->out, "HLT\n");
 
-    for (const Node* list = root; list; list = list->right) {
+    for (Node* list = root; list; list = list->right) {
         if (list->left->type == NODE_DEF && !write_function(ctx, list->left))
             return false;
     }
     return !main_func || write_function(ctx, main_func);
 }
 
-bool generate_asm(FILE* out, const Tree* tree) {
+bool generate_asm(FILE* out, Tree* tree) {
     if (!out || !tree)
         return false;
 
     Backend ctx = { .out = out, .tree = tree };
-    size_t count = tree->name_count + 1;
-    ctx.globals = (size_t*)calloc(count, sizeof(size_t));
-    ctx.offsets = (size_t*)calloc(count, sizeof(size_t));
-    ctx.functions = (const Node**)calloc(count, sizeof(*ctx.functions));
+    ctx.offsets = (size_t*)calloc(tree->name_count + 1, sizeof(size_t));
 
-    bool ok = ctx.globals && ctx.offsets && ctx.functions && write_program(&ctx) && !ferror(out);
+    bool ok = write_program(&ctx);
 
-    free(ctx.globals);
     free(ctx.offsets);
-    free(ctx.functions);
     return ok;
 }

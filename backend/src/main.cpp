@@ -6,7 +6,7 @@
 #include <stdlib.h>
 
 int main(void) {
-    Tree tree = { 0 };
+    Tree tree = { };
 
     FILE* input = fopen("tree.txt", "r");
     if (input == NULL) {
