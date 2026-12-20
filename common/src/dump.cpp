@@ -60,7 +60,7 @@ static void label(FILE* out, const Tree* tree, const Node* node) {
             tag = "CALL";
         if (node->type == NODE_DEF)
             tag = "DEF";
-        fprintf(out, "%s %s", tag, tree->names[node->var_idx]);
+        fprintf(out, "%s %s", tag, tree->names[node->var_idx].text);
     }
 }
 

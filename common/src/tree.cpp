@@ -1,6 +1,7 @@
 #include "tree.h"
 #include "array.h"
 
+#include <stdio.h>
 #include <string.h>
 
 Node* make_node(NodeType type) {
@@ -35,15 +36,31 @@ void node_dtor(Node* node) {
 }
 
 bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length) {
+    NameKind kind;
+    if (node->type == NODE_VAR)
+        kind = NAME_VARIABLE;
+    else if (node->type == NODE_DEF || node->type == NODE_CALL || (node->type == NODE_OP && node->code == OP_MAIN))
+        kind = NAME_FUNCTION;
+    else
+        return false;
+
     for (size_t i = 0; i < tree->name_count; i++) {
-        if (strlen(tree->names[i]) == length && memcmp(tree->names[i], text, length) == 0) {
-            node->var_idx = i;
-            return true;
+        NameTable* entry = &tree->names[i];
+
+        if (strlen(entry->text) != length || memcmp(entry->text, text, length) != 0)
+            continue;
+
+        if (entry->kind != kind) {
+            fprintf(stderr, "%s нельзя использовать и для функции, и для переменной\n", entry->text);
+            return false;
         }
+
+        node->var_idx = i;
+        return true;
     }
 
     if (tree->name_count == tree->name_capacity) {
-        char** names = (char**)array_grow(tree->names, &tree->name_capacity, sizeof(char*));
+        NameTable* names = (NameTable*)array_grow(tree->names, &tree->name_capacity, sizeof(NameTable));
         if (!names)
             return false;
         tree->names = names;
@@ -54,7 +71,7 @@ bool tree_set_name(Tree* tree, Node* node, const char* text, size_t length) {
         return false;
 
     node->var_idx = tree->name_count;
-    tree->names[tree->name_count++] = name;
+    tree->names[tree->name_count++] = { name, kind };
     return true;
 }
 
@@ -63,7 +80,7 @@ void tree_dtor(Tree* tree) {
         return;
     node_dtor(tree->root);
     for (size_t i = 0; i < tree->name_count; i++)
-        free(tree->names[i]);
+        free(tree->names[i].text);
     free(tree->names);
     *tree = (Tree) { 0 };
 }

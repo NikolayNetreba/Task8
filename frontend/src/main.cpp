@@ -15,7 +15,7 @@ char* read_source(const char* path, size_t* length) {
         return NULL;
 
     struct stat info;
-    if (fstat(fd, &info) < 0 || !S_ISREG(info.st_mode) || info.st_size < 0 || (uintmax_t)info.st_size >= SIZE_MAX) {
+    if (fstat(fd, &info) < 0) {
         close(fd);
         return NULL;
     }
@@ -66,7 +66,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    TokenArray tokens = { 0 };
+    TokenArray tokens = { };
     LexerError error = tokenize(source, length, &tokens);
     if (error != LEX_OK) {
         fprintf(stderr, "Error: %s\n", lexer_error_text(error));

@@ -304,9 +304,8 @@ bool parse_assignment_or_call(Parser* ctx, Node** out) {
         return false;
 
     Node* node = add_op(out, OP_ASSIGN);
-    add_named_node(ctx, &node->left, NODE_VAR, id);
-
-    return parse_comparison(ctx, &node->right);
+    return node && add_named_node(ctx, &node->left, NODE_VAR, id)
+        && parse_comparison(ctx, &node->right);
 }
 
 bool parse_statement(Parser* ctx, Node** out) {
@@ -338,13 +337,15 @@ bool parse_function(Parser* ctx, Node** out) {
     if (!take(ctx, TOKEN_LPAREN))
         return false;
 
-    if (token_equals(id, "main") && take(ctx, TOKEN_RPAREN)) {
+    if (token_equals(id, MAIN_NAME) && take(ctx, TOKEN_RPAREN)) {
         Node* main_func = add_op(out, OP_MAIN);
-        return main_func && parse_block(ctx, &main_func->left);
+        return main_func && tree_set_name(ctx->tree, main_func, id->text, id->length)
+            && parse_block(ctx, &main_func->left);
     }
 
     Node* def = add_named_node(ctx, out, NODE_DEF, id);
-    parse_arguments(ctx, &def->left, true);
+    if (!def || !parse_arguments(ctx, &def->left, true))
+        return false;
 
     Node* body = add_op(&def->right, OP_LIST);
     return body && parse_block(ctx, &body->left);
@@ -397,5 +398,6 @@ bool parse_program(const TokenArray* tokens, Tree* out) {
         return false;
     }
     *out = tree;
+
     return true;
 }

@@ -2,27 +2,28 @@
 #include "config.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
-#include <string.h>
 
-bool write_expression(Backend* ctx, Node* node);
-bool write_block(Backend* ctx, Node* list);
+const size_t NO_OFFSET = SIZE_MAX;
 
-bool is_op(Node* node, int code) {
+bool compile_expression(Backend* ctx, Node* node);
+bool compile_block(Backend* ctx, Node* list);
+
+bool is_op(Node* node, OpType code) {
     return node && node->type == NODE_OP && node->code == code;
 }
 
-bool write_var(Backend* ctx, Node* var, const char* command) {
+bool get_offset(const Backend* ctx, Node* var, size_t* offset) {
     if (!var || var->type != NODE_VAR)
         return false;
 
-    size_t id = var->var_idx;
-    if (!ctx->offsets[id]) {
-        fprintf(stderr, "Неизвестная переменная %s\n", ctx->tree->names[id]);
+    *offset = ctx->offsets[var->var_idx];
+    if (*offset == NO_OFFSET) {
+        fprintf(stderr, "Неизвестная переменная %s\n", NODE_NAME(var));
         return false;
     }
 
-    fprintf(ctx->out, "%s [BX+%zu]\n", command, ctx->offsets[id] - 1);
     return true;
 }
 
@@ -37,46 +38,66 @@ size_t arg_count(Node* args) {
     return count;
 }
 
-Node* find_function(Tree* tree, size_t id) {
-    for (Node* list = tree->root; list; list = list->right) {
-        Node* def = list->left;
-        if (def && def->type == NODE_DEF && def->var_idx == id)
-            return def;
-    }
+bool compile_call_args(Backend* ctx, Node* args) {
+    for (Node* arg = args; arg && arg->left; arg = next_arg(arg))
+        RUN_COMMAND(compile_expression(ctx, arg->left));
 
-    return NULL;
+    return true;
 }
 
-bool write_call(Backend* ctx, Node* node) {
-    size_t id = node->var_idx;
-    const char* name = ctx->tree->names[id];
-    size_t count = arg_count(node->right);
+bool compile_call(Backend* ctx, Node* call) {
+    OUT_ASM("PUSH BX\n");
+    RUN_COMMAND(compile_call_args(ctx, call->right));
 
-    Node* def = find_function(ctx->tree, id);
-    if (!def && strcmp(name, "sqrt") == 0) {
-        if (count != 1 || !write_expression(ctx, node->right->left))
-            return false;
-        fprintf(ctx->out, "SQRT\n");
-        return true;
+    if (ctx->frame_size) {
+        OUT_ASM("PUSH BX\n");
+        OUT_ASM("PUSH %zu\n", ctx->frame_size * accuracy);
+        OUT_ASM("ADD\n");
+        OUT_ASM("POP BX\n");
     }
-    if (!def) {
-        fprintf(stderr, "Неизвестная функция %s\n", name);
+
+    OUT_ASM("CALL :func%zu # %s\n", call->var_idx, NODE_NAME(call));
+    OUT_ASM("POP BX\n");
+    OUT_ASM("PUSH AX\n");
+
+    return true;
+}
+
+bool compile_number(Backend* ctx, double value) {
+    double scaled = round(value * (double)accuracy);
+
+    OUT_ASM("PUSH %d\n", (elem_t)scaled);
+
+    return true;
+}
+
+bool compile_operands(Backend* ctx, Node* node) {
+    RUN_COMMAND(compile_expression(ctx, node->left));
+    RUN_COMMAND(compile_expression(ctx, node->right));
+
+    return true;
+}
+
+bool compile_arithmetic(Backend* ctx, Node* node) {
+    RUN_COMMAND(compile_operands(ctx, node));
+
+    switch (node->code) {
+    case OP_ADD:
+        OUT_ASM("ADD\n");
+        break;
+    case OP_SUB:
+        OUT_ASM("SUB\n");
+        break;
+    case OP_MUL:
+        OUT_ASM("MUL\n");
+        break;
+    case OP_DIV:
+        OUT_ASM("DIV\n");
+        break;
+    default:
         return false;
     }
-    if (count != arg_count(def->left)) {
-        fprintf(stderr, "Неверное число аргументов у %s\n", name);
-        return false;
-    }
 
-    fprintf(ctx->out, "PUSH BX\n");
-    for (Node* arg = node->right; arg && arg->left; arg = next_arg(arg)) {
-        if (!write_expression(ctx, arg->left))
-            return false;
-    }
-
-    if (ctx->var_count)
-        fprintf(ctx->out, "PUSH BX\nPUSH %zu\nADD\nPOP BX\n", ctx->var_count * accuracy);
-    fprintf(ctx->out, "CALL :func%zu # %s\nPOP BX\nPUSH AX\n", id, name);
     return true;
 }
 
@@ -86,73 +107,23 @@ bool is_comparison(Node* node) {
 
 bool jump_if_false(Backend* ctx, Node* condition, size_t label) {
     if (!is_comparison(condition)) {
-        if (!write_expression(ctx, condition))
-            return false;
-        fprintf(ctx->out, "PUSH 0\nJE :skip%zu\n", label);
+        RUN_COMMAND(compile_expression(ctx, condition));
+        OUT_ASM("PUSH 0\n");
+        OUT_ASM("JE :skip%zu\n", label);
+
         return true;
     }
 
-    if (!write_expression(ctx, condition->left) || !write_expression(ctx, condition->right))
-        return false;
-
-    const char* jump = "JNE";
-    if (condition->code == OP_LT)
-        jump = "JAE";
-    if (condition->code == OP_GT)
-        jump = "JBE";
-    fprintf(ctx->out, "%s :skip%zu\n", jump, label);
-    return true;
-}
-
-bool write_expression(Backend* ctx, Node* node) {
-    if (!node)
-        return false;
-
-    if (node->type == NODE_NUM) {
-        double value = round(node->val * accuracy);
-        if (!isfinite(value) || value < INT32_MIN || value > INT32_MAX) {
-            fprintf(stderr, "Число %g не помещается в процессор\n", node->val);
-            return false;
-        }
-        fprintf(ctx->out, "PUSH %d\n", (elem_t)value);
-        return true;
-    }
-    if (node->type == NODE_VAR)
-        return write_var(ctx, node, "PUSH");
-    if (node->type == NODE_CALL)
-        return write_call(ctx, node);
-    if (node->type != NODE_OP)
-        return false;
-
-    if (node->code == OP_SCAN) {
-        fprintf(ctx->out, "IN\n");
-        return true;
-    }
-
-    if (is_comparison(node)) {
-        size_t label = ctx->label_count++;
-        if (!jump_if_false(ctx, node, label))
-            return false;
-        fprintf(ctx->out, "PUSH %d\nJMP :end%zu\n", accuracy, label);
-        fprintf(ctx->out, ":skip%zu\nPUSH 0\n:end%zu\n", label, label);
-        return true;
-    }
-
-    if (!write_expression(ctx, node->left) || !write_expression(ctx, node->right))
-        return false;
-
-    switch (node->code) {
-    case OP_ADD:
-        fprintf(ctx->out, "ADD\n");
+    RUN_COMMAND(compile_operands(ctx, condition));
+    switch (condition->code) {
+    case OP_LT:
+        OUT_ASM("JAE :skip%zu\n", label);
         break;
-    case OP_SUB:
-        fprintf(ctx->out, "SUB\n");
+    case OP_GT:
+        OUT_ASM("JBE :skip%zu\n", label);
         break;
-    case OP_MUL:
-        fprintf(ctx->out, "MUL\n");
-        break;
-    case OP_DIV:
-        fprintf(ctx->out, "DIV\n");
+    case OP_EQ:
+        OUT_ASM("JNE :skip%zu\n", label);
         break;
     default:
         return false;
@@ -160,152 +131,214 @@ bool write_expression(Backend* ctx, Node* node) {
     return true;
 }
 
-bool write_if(Backend* ctx, Node* node) {
-    size_t label = ctx->label_count++;
-    Node* body = node->right;
-    if (!jump_if_false(ctx, node->left, label))
-        return false;
+bool compile_comparison(Backend* ctx, Node* node) {
+    size_t label = ctx->next_label++;
+    RUN_COMMAND(jump_if_false(ctx, node, label));
 
-    if (is_op(body, OP_ELSE)) {
-        if (!write_block(ctx, body->left))
-            return false;
-        fprintf(ctx->out, "JMP :end%zu\n:skip%zu\n", label, label);
-        if (!write_block(ctx, body->right))
-            return false;
-        fprintf(ctx->out, ":end%zu\n", label);
-    } else {
-        if (!write_block(ctx, body))
-            return false;
-        fprintf(ctx->out, ":skip%zu\n", label);
-    }
+    OUT_ASM("PUSH %d\n", accuracy);
+    OUT_ASM("JMP :end%zu\n", label);
+
+    OUT_ASM(":skip%zu\n", label);
+    OUT_ASM("PUSH 0\n");
+    OUT_ASM(":end%zu\n", label);
+
     return true;
 }
 
-bool write_while(Backend* ctx, Node* node) {
-    size_t label = ctx->label_count++;
-    fprintf(ctx->out, ":while%zu\n", label);
-    if (!jump_if_false(ctx, node->left, label))
-        return false;
-    if (!write_block(ctx, node->right))
-        return false;
-    fprintf(ctx->out, "JMP :while%zu\n:skip%zu\n", label, label);
-    return true;
-}
-
-bool write_for(Backend* ctx, Node* node) {
-    size_t label = ctx->label_count++;
-    if (!write_expression(ctx, node->left))
-        return false;
-    size_t counter = ctx->var_count++;
-    if (ctx->var_count > RAM_SIZE)
-        return false;
-    fprintf(ctx->out, "POP [BX+%zu]\n:for%zu\n", counter, label);
-    fprintf(ctx->out, "PUSH [BX+%zu]\nPUSH %d\nJB :end%zu\n", counter, accuracy, label);
-    if (!write_block(ctx, node->right))
-        return false;
-    fprintf(ctx->out, "PUSH [BX+%zu]\nPUSH %d\nSUB\nPOP [BX+%zu]\n", counter, accuracy, counter);
-    fprintf(ctx->out, "JMP :for%zu\n:end%zu\n", label, label);
-    ctx->var_count--;
-    return true;
-}
-
-bool write_statement(Backend* ctx, Node* node) {
+bool compile_expression(Backend* ctx, Node* node) {
     if (!node)
         return false;
+
+    switch ((int)node->type) {
+    case NODE_NUM:
+        return compile_number(ctx, node->val);
+    case NODE_VAR: {
+        size_t offset = 0;
+        RUN_COMMAND(get_offset(ctx, node, &offset));
+        PUSH_LOCAL(offset);
+        return true;
+    }
+    case NODE_CALL:
+        return compile_call(ctx, node);
+    case NODE_OP:
+        if (node->code == OP_SCAN) {
+            OUT_ASM("IN\n");
+
+            return true;
+        }
+        if (is_comparison(node))
+            return compile_comparison(ctx, node);
+
+        return compile_arithmetic(ctx, node);
+    default:
+        return false;
+    }
+}
+
+bool compile_if(Backend* ctx, Node* node) {
+    size_t label = ctx->next_label++;
+    Node* body = node->right;
+    RUN_COMMAND(jump_if_false(ctx, node->left, label));
+
+    if (!is_op(body, OP_ELSE)) {
+        RUN_COMMAND(compile_block(ctx, body));
+        OUT_ASM(":skip%zu\n", label);
+
+        return true;
+    }
+
+    RUN_COMMAND(compile_block(ctx, body->left));
+    OUT_ASM("JMP :end%zu\n", label);
+    OUT_ASM(":skip%zu\n", label);
+
+    RUN_COMMAND(compile_block(ctx, body->right));
+    OUT_ASM(":end%zu\n", label);
+
+    return true;
+}
+
+bool compile_while(Backend* ctx, Node* node) {
+    size_t label = ctx->next_label++;
+    OUT_ASM(":while%zu\n", label);
+    RUN_COMMAND(jump_if_false(ctx, node->left, label));
+
+    RUN_COMMAND(compile_block(ctx, node->right));
+    OUT_ASM("JMP :while%zu\n", label);
+
+    OUT_ASM(":skip%zu\n", label);
+
+    return true;
+}
+
+bool compile_assignment(Backend* ctx, Node* node) {
+    size_t offset = 0;
+    RUN_COMMAND(get_offset(ctx, node->left, &offset));
+
+    RUN_COMMAND(compile_expression(ctx, node->right));
+    POP_LOCAL(offset);
+
+    return true;
+}
+
+bool compile_scan(Backend* ctx, Node* node) {
+    size_t offset = 0;
+    RUN_COMMAND(get_offset(ctx, node->left, &offset));
+
+    IN_LOCAL(offset);
+
+    return true;
+}
+
+bool compile_print(Backend* ctx, Node* node) {
+    RUN_COMMAND(compile_expression(ctx, node->left));
+    OUT_ASM("OUT\n");
+
+    return true;
+}
+
+bool compile_return(Backend* ctx, Node* node) {
+    if (node)
+        RUN_COMMAND(compile_expression(ctx, node->left));
+    else
+        OUT_ASM("PUSH 0\n");
+
+    OUT_ASM("POP AX\n");
+    OUT_ASM("RET\n");
+
+    return true;
+}
+
+bool compile_statement(Backend* ctx, Node* node) {
+    if (!node)
+        return false;
+
     if (node->type == NODE_OP) {
         switch (node->code) {
         case OP_ASSIGN:
-            return write_expression(ctx, node->right) && write_var(ctx, node->left, "POP");
+            return compile_assignment(ctx, node);
         case OP_SCAN:
-            return write_var(ctx, node->left, "IN");
+            return compile_scan(ctx, node);
         case OP_PRINT:
-            if (!write_expression(ctx, node->left))
-                return false;
-            fprintf(ctx->out, "OUT\n");
-            return true;
+            return compile_print(ctx, node);
         case OP_RETURN:
-            if (!write_expression(ctx, node->left))
-                return false;
-            fprintf(ctx->out, "POP AX\nRET\n");
-            return true;
+            return compile_return(ctx, node);
         case OP_IF:
-            return write_if(ctx, node);
+            return compile_if(ctx, node);
         case OP_WHILE:
-            return write_while(ctx, node);
-        case OP_FOR:
-            return write_for(ctx, node);
+            return compile_while(ctx, node);
         default:
             break;
         }
     }
 
-    if (!write_expression(ctx, node))
-        return false;
-    fprintf(ctx->out, "POP CX\n");
+    RUN_COMMAND(compile_expression(ctx, node));
+    OUT_ASM("POP CX\n");
+
     return true;
 }
 
-bool write_block(Backend* ctx, Node* list) {
+bool compile_block(Backend* ctx, Node* list) {
     for (; list; list = list->right) {
-        if (!is_op(list, OP_LIST) || !write_statement(ctx, list->left))
-            return false;
+        RUN_COMMAND(compile_statement(ctx, list->left));
     }
 
     return true;
 }
 
-void collect_vars(Backend* ctx, Node* node) {
+void collect_locals(Backend* ctx, Node* node) {
     if (!node || node->type != NODE_OP)
         return;
+
     if (node->code == OP_ASSIGN || node->code == OP_SCAN) {
-        if (node->left && node->left->type == NODE_VAR) {
-            size_t id = node->left->var_idx;
-            if (!ctx->offsets[id])
-                ctx->offsets[id] = ++ctx->var_count;
-        }
+        Node* var = node->left;
+        if (var && var->type == NODE_VAR && ctx->offsets[var->var_idx] == NO_OFFSET)
+            ctx->offsets[var->var_idx] = ctx->frame_size++;
+
         return;
     }
-    collect_vars(ctx, node->left);
-    collect_vars(ctx, node->right);
+
+    collect_locals(ctx, node->left);
+    collect_locals(ctx, node->right);
 }
 
-bool write_function(Backend* ctx, Node* def) {
-    memset(ctx->offsets, 0, ctx->tree->name_count * sizeof(size_t));
-    ctx->var_count = 0;
-    Node* body = def->left;
-
-    if (def->type == NODE_DEF) {
-        if (!is_op(def->right, OP_LIST))
+bool compile_parameters(Backend* ctx, Node* params) {
+    for (Node* arg = params; arg && arg->left; arg = next_arg(arg)) {
+        if (arg->left->type != NODE_VAR)
             return false;
-
-        body = def->right->left;
-        fprintf(ctx->out, "\n:func%zu # %s\n", def->var_idx, ctx->tree->names[def->var_idx]);
-
-        for (Node* arg = def->left; arg && arg->left; arg = next_arg(arg)) {
-            ctx->offsets[arg->left->var_idx] = ++ctx->var_count;
-        }
-        for (size_t i = ctx->var_count; i > 0; i--)
-            fprintf(ctx->out, "POP [BX+%zu]\n", i - 1);
-    } else {
-        fprintf(ctx->out, "\n:main\n");
+        ctx->offsets[arg->left->var_idx] = ctx->frame_size++;
     }
 
-    collect_vars(ctx, body);
+    for (size_t i = ctx->frame_size; i > 0; i--)
+        POP_LOCAL(i - 1);
+    return true;
+}
 
-    if (!write_block(ctx, body))
-        return false;
+bool compile_function(Backend* ctx, Node* def) {
+    for (size_t i = 0; i < ctx->tree->name_count; i++)
+        ctx->offsets[i] = NO_OFFSET;
+    ctx->frame_size = 0;
 
-    while (body && body->right)
-        body = body->right;
-    if (!body || !is_op(body->left, OP_RETURN))
-        fprintf(ctx->out, "PUSH 0\nPOP AX\nRET\n");
+    Node* body = def->left;
+    OUT_ASM("\n");
+
+    if (def->type == NODE_DEF) {
+        OUT_ASM(":func%zu # %s\n", def->var_idx, NODE_NAME(def));
+        RUN_COMMAND(compile_parameters(ctx, def->left));
+
+        body = def->right->left;
+    } else {
+        OUT_ASM(":main\n");
+    }
+
+    collect_locals(ctx, body);
+
+    RUN_COMMAND(compile_block(ctx, body));
 
     return true;
 }
 
-bool write_program(Backend* ctx) {
+bool collect_functions(Backend* ctx, Node** main_func) {
     Node* root = ctx->tree->root;
-    Node* main_func = NULL;
     if (!is_op(root, OP_ROOT))
         return false;
 
@@ -315,28 +348,38 @@ bool write_program(Backend* ctx) {
             return false;
 
         if (node->type == NODE_DEF) {
-            if (find_function(ctx->tree, node->var_idx) != node) {
-                fprintf(stderr, "Повторное определение функции %s\n", ctx->tree->names[node->var_idx]);
+            size_t id = node->var_idx;
+            if (ctx->functions[id]) {
+                fprintf(stderr, "Повторное определение функции %s\n", NODE_NAME(node));
                 return false;
             }
-        }
-        if (is_op(node, OP_MAIN)) {
-            if (main_func)
+
+            ctx->functions[id] = node;
+        } else if (is_op(node, OP_MAIN)) {
+            if (*main_func)
                 return false;
-            main_func = node;
+            *main_func = node;
         }
     }
 
-    fprintf(ctx->out, "PUSH 0\nPOP BX\n");
-    if (main_func)
-        fprintf(ctx->out, "CALL :main\n");
-    fprintf(ctx->out, "HLT\n");
+    return true;
+}
 
-    for (Node* list = root; list; list = list->right) {
-        if (list->left->type == NODE_DEF && !write_function(ctx, list->left))
-            return false;
+bool compile_program(Backend* ctx) {
+    Node* main_func = NULL;
+    RUN_COMMAND(collect_functions(ctx, &main_func));
+
+    OUT_ASM("PUSH 0\n");
+    OUT_ASM("POP BX\n");
+    if (main_func)
+        OUT_ASM("CALL :main\n");
+    OUT_ASM("HLT\n");
+
+    for (Node* list = ctx->tree->root; list; list = list->right) {
+        if (list->left->type == NODE_DEF)
+            RUN_COMMAND(compile_function(ctx, list->left));
     }
-    return !main_func || write_function(ctx, main_func);
+    return !main_func || compile_function(ctx, main_func);
 }
 
 bool generate_asm(FILE* out, Tree* tree) {
@@ -344,10 +387,12 @@ bool generate_asm(FILE* out, Tree* tree) {
         return false;
 
     Backend ctx = { .out = out, .tree = tree };
-    ctx.offsets = (size_t*)calloc(tree->name_count + 1, sizeof(size_t));
+    ctx.functions = (Node**)calloc(tree->name_count + 1, sizeof(*ctx.functions));
+    ctx.offsets = (size_t*)calloc(tree->name_count + 1, sizeof(*ctx.offsets));
 
-    bool ok = write_program(&ctx);
+    bool ok = compile_program(&ctx);
 
+    free(ctx.functions);
     free(ctx.offsets);
     return ok;
 }

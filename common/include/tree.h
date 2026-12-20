@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#define MAIN_NAME "main"
 enum { MAX_TREE_DEPTH = 12000 };
 
 typedef enum {
@@ -49,9 +50,20 @@ typedef struct Node {
     struct Node* right;
 } Node;
 
+typedef enum {
+    NAME_VARIABLE,
+    NAME_FUNCTION
+} NameKind;
+
+typedef struct {
+    char* text;
+    NameKind kind;
+} NameTable; // TODO
+
 typedef struct {
     Node* root;
-    char** names;
+
+    NameTable* names;
     size_t name_count;
     size_t name_capacity;
 } Tree;

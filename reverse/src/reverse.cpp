@@ -226,7 +226,7 @@ bool print_statement(FILE* out, const Node* node, Variable* table, int level) {
 bool print_function(FILE* out, const Node* node, Variable* table) {
     fprintf(out, "%s ", token_name(TOKEN_FUNC));
     if (is_op(node, OP_MAIN)) {
-        fprintf(out, "main()");
+        fprintf(out, "%s()", "main");
         return print_block(out, node->left, table, 0);
     }
 
@@ -248,7 +248,7 @@ bool write_source(FILE* out, const Tree* tree) {
         return false;
 
     for (size_t i = 0; i < tree->name_count; i++)
-        table[i].name = tree->names[i];
+        table[i].name = tree->names[i].text;
     for (const Node* list = tree->root; list; list = list->right) {
         const Node* node = list->left;
         if (is_op(node, OP_ASSIGN) && node->left && node->left->type == NODE_VAR)

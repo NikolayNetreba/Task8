@@ -3,6 +3,8 @@
 #include "syntax.h"
 
 #include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -35,6 +37,7 @@ const char* token_name(TokenType type) {
     for (size_t i = 0; i < ARRAY_SIZE(KEYWORDS); i++)
         if (KEYWORDS[i].type == type)
             return KEYWORDS[i].text;
+
     for (size_t i = 0; i < ARRAY_SIZE(SYMBOLS); i++)
         if (SYMBOLS[i].type == type)
             return SYMBOLS[i].text;
@@ -83,38 +86,24 @@ LexerError add_token(Lexer* lex, TokenType type, size_t start, double value) {
         }
     }
     tokens->data[tokens->size++] = token;
+
     return LEX_OK;
 }
 
-LexerError number(Lexer* lex) {
+static LexerError number(Lexer* lex) { // TODO
     const char* s = lex->source;
     size_t start = lex->pos;
     double val = 0;
+    int len = 0;
 
-    while (lex->pos < lex->size && is_digit(s[lex->pos])) {
-        val = val * 10 + (s[lex->pos] - '0');
-        lex->pos++;
-    }
-
-    if (!isfinite(val))
-        return LEX_NUMBER_OVERFLOW;
-
-    if (lex->pos < lex->size && s[lex->pos] == '.') {
-        lex->pos++;
-        if (lex->pos == lex->size || !is_digit(s[lex->pos]))
-            return LEX_EXPECTED_DIGIT;
-
-        double ten_deg = 10;
-        while (lex->pos < lex->size && is_digit(s[lex->pos])) {
-            int num = s[lex->pos] - '0';
-            val += num / ten_deg;
-            ten_deg *= 10;
-            lex->pos++;
-        }
-    }
-
-    if (lex->pos < lex->size && (is_letter(s[lex->pos]) || s[lex->pos] == '.'))
+    if (sscanf(s + start, "%lg%n", &val, &len) != 1)
         return LEX_INVALID_NUMBER;
+
+    lex->pos += len;
+
+    // char* end = NULL;
+    // val = strtod(s + start, &end);
+    // lex->pos = (size_t)(end - (s + start));
 
     return add_token(lex, TOKEN_NUMBER, start, val);
 }
@@ -123,6 +112,7 @@ LexerError symbol(Lexer* lex) {
     size_t start = lex->pos;
     size_t longest = 0;
     TokenType type = TOKEN_EOF;
+
     for (size_t i = 0; i < ARRAY_SIZE(SYMBOLS); i++) {
         size_t length = strlen(SYMBOLS[i].text);
         if (length > longest && length <= lex->size - start && memcmp(lex->source + start, SYMBOLS[i].text, length) == 0) {
@@ -172,6 +162,7 @@ LexerError scan_tokens(Lexer* lex) {
         if (error != LEX_OK)
             return error;
     }
+
     return add_token(lex, TOKEN_EOF, lex->pos, 0);
 }
 

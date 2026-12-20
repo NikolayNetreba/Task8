@@ -23,7 +23,7 @@ bool write_node(FILE* out, const Tree* tree, const Node* node, size_t depth) {
     if (is_name(node->type)) {
         if (node->var_idx >= tree->name_count)
             return false;
-        fputs(tree->names[node->var_idx], out);
+        fputs(tree->names[node->var_idx].text, out);
 
     } else if (node->type == NODE_NUM) {
         if (!isfinite(node->val))
@@ -50,8 +50,13 @@ bool read_value(FILE* in, Tree* tree, Node* node) {
     if (node->type == NODE_OP) {
         if (fscanf(in, "%3d", &node->code) != 1)
             return false;
+
         if (node == tree->root && node->type == NODE_OP && node->code == -1)
             node->code = OP_ROOT;
+
+        if (node->code == OP_MAIN)
+            return tree_set_name(tree, node, MAIN_NAME, sizeof(MAIN_NAME) - 1);
+
         return valid_code(node->code);
     }
 
