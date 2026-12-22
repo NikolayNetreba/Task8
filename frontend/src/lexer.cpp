@@ -152,7 +152,7 @@ LexerError scan_tokens(Lexer* lex) {
         } else if (is_letter(c)) {
             size_t start = lex->pos++;
             while (lex->pos < lex->size && (is_letter(s[lex->pos]) || is_digit(s[lex->pos]))) {
-                ++lex->pos;
+                ++lex->pos; // TODO сделать в отдельную функцию
             }
             error = add_token(lex, TOKEN_ID, start, 0);
         } else {
@@ -164,6 +164,9 @@ LexerError scan_tokens(Lexer* lex) {
     }
 
     return add_token(lex, TOKEN_EOF, lex->pos, 0);
+}
+
+LexerError merge_token(TokenArray token) {
 }
 
 LexerError tokenize(const char* source, size_t length, TokenArray* out) {

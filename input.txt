@@ -1,70 +1,24 @@
-start_laba koren(one_payalnic) {
-    ovchose_say two_payalnic = one_payalnic
-    ovchose_say three_payalnic = (two_payalnic + 1) / 2
-
-    no_slip_while (three_payalnic * 2 < two_payalnic * 2 - 1) {
-        two_payalnic = three_payalnic
-        three_payalnic = (two_payalnic + one_payalnic / two_payalnic) / 2
+start_laba fibonacci(one_payalnic) {
+    ded_approve (one_payalnic < 2) {
+        sday_labu one_payalnic
     }
 
-    sday_labu two_payalnic
+    ovchose_say two_payalnic = fibonacci(one_payalnic - 1)
+    ovchose_say three_payalnic = fibonacci(one_payalnic - 2)
+
+    sday_labu two_payalnic + three_payalnic
 }
 
 start_laba main() {
-    ovchose_say one_payalnic = 0
-    ovchose_say two_payalnic = 0
-    ovchose_say three_payalnic = 0
-    ovchose_say root_count = 0
-    ovchose_say root_value = 0
+    ovchose_say oscilograf
 
-    lovi_signal(one_payalnic)
-    lovi_signal(two_payalnic)
-    lovi_signal(three_payalnic)
+    lovi_signal(oscilograf)
+    ovchose_say i = 1
 
-    # Линейное уравнение
-    ded_approve (one_payalnic == 0) {
-        ded_approve (two_payalnic == 0) {
-            ded_approve (three_payalnic == 0) {
-                root_count = root_count - 1
-                pokazhi_dedu(root_count)
-                sday_labu 0
-            }
-
-            root_count = 0
-            pokazhi_dedu(root_count)
-            sday_labu 0
-        }
-
-        root_count = 1
-        pokazhi_dedu(root_count)
-        root_value = (0 - three_payalnic) / two_payalnic
-        pokazhi_dedu(root_value)
-        sday_labu 0
+    no_slip_while(i < oscilograf + 1){
+        pokazhi_dedu(fibonacci(i))
+        i = i + 1
     }
 
-    # Дискриминант
-    ovchose_say four_payalnic = two_payalnic * two_payalnic - 4 * one_payalnic * three_payalnic
-
-    ded_approve (four_payalnic < 0) {
-        root_count = 0
-        pokazhi_dedu(root_count)
-        sday_labu 0
-    }
-
-    ded_approve (four_payalnic == 0) {
-        root_count = 1
-        pokazhi_dedu(root_count)
-        root_value = (0 - two_payalnic) / (2 * one_payalnic)
-        pokazhi_dedu(root_value)
-        sday_labu 0
-    }
-
-    ovchose_say five_payalnic = koren(four_payalnic)
-    root_count = 2
-    pokazhi_dedu(root_count)
-    root_value = (0 - two_payalnic - five_payalnic) / (2 * one_payalnic)
-    pokazhi_dedu(root_value)
-    root_value = (0 - two_payalnic + five_payalnic) / (2 * one_payalnic)
-    pokazhi_dedu(root_value)
     sday_labu 0
 }

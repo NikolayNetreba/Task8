@@ -19,7 +19,9 @@ typedef struct {
             return false;    \
     } while (0)
 
-#define OUT_ASM(...) RUN_COMMAND(fprintf(ctx->out, __VA_ARGS__) >= 0)
+// #define OUT_ASM(cmd, ...) RUN_COMMAND(fprintf(ctx->out, cmd "\n" __VA_OPT__(, ) __VA_ARGS__) >= 0) // ##__VA_ARGS__
+
+#define OUT_ASM(...) RUN_COMMAND(fprintf(ctx->out, __VA_ARGS__))
 
 #define NODE_NAME(node) (ctx->tree->names[(node)->var_idx].text)
 

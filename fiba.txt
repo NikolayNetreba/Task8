@@ -10,8 +10,8 @@ start_laba fibonacci(one_payalnic) {
 }
 
 start_laba main() {
-    fibonacci = 5
-    ovchose_say oscilograf #TODO указать в таблице имен тип переменая/функции (часто записывают адрес выделеной памаяти)
+    # fibonacci = 5
+    ovchose_say oscilograf # TODO указать в таблице имен тип переменая/функции (часто записывают адрес выделеной памаяти)
 
     lovi_signal(oscilograf)
     ovchose_say i = 1
@@ -22,7 +22,7 @@ start_laba main() {
     }
 
 
-    pokazhi_dedu(fibonacci)
+    #pokazhi_dedu(fibonacci)
 
     sday_labu 0
 }
